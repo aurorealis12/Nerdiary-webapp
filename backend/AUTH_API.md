@@ -32,7 +32,7 @@ All error messages are in Polish. Field errors are lists
 3. After a reset the user's other sessions end and the user logs in with the new password.
 
 In development the email is printed in the terminal that runs `runserver`
-(`EMAIL_BACKEND` is the console backend by default). For real emails set the `EMAIL_*`
+(the console mailer). For real emails set `EMAIL_HOST` and the other `EMAIL_*`
 variables and `FRONTEND_URL` in `.env` (see `.env.example`).
 
 New API views require a logged-in user by default. Public views must set
