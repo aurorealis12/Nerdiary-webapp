@@ -1,5 +1,5 @@
 import { apiClient } from "./client";
-import { Work, type PaginatedResponse } from "./works";
+import type { PaginatedResponse, WorkSummary } from "./works";
 
 export type LibraryStatus = "planned" | "in_progress" | "completed" | "dropped";
 
@@ -10,35 +10,43 @@ export interface Tag {
 
 export interface LibraryEntry {
   id: number;
-  work: Work | number;
+  work: number; // work id
+  work_detail: WorkSummary;
   status: LibraryStatus;
-  rating: number | null; // 1–5 albo null
+  rating: number | null; // 1–5 or null
   progress: number; // 0–100
-  tags?: Tag[];
-  started_at?: string | null;
-  updated_at?: string;
+  review: string;
+  tags: number[]; // tag ids
+  tag_names: string[];
+  added_at: string;
+  started_on: string | null; // "YYYY-MM-DD"
+  finished_on: string | null;
 }
 
 export interface CreateLibraryEntry {
   work: number;
-  status: LibraryStatus;
+  status?: LibraryStatus;
   rating?: number | null;
   progress?: number;
+  review?: string;
   tags?: number[];
+  started_on?: string | null;
+  finished_on?: string | null;
 }
 
 export interface Recommendation {
   id: number;
-  from_user: string;
-  to_user: string;
-  work: Work;
-  message?: string;
-  is_read: boolean;
+  sender: string; // username
+  recipient: string; // username
+  work: number;
+  work_detail: WorkSummary;
+  message: string;
   created_at: string;
+  read_at: string | null;
 }
 
 export interface CreateRecommendation {
-  to_user: string;
+  recipient: string; // username
   work: number;
   message?: string;
 }
@@ -105,5 +113,5 @@ export const libraryApi = {
     }),
 
   getUnreadRecommendationsCount: () =>
-    apiClient<{ unread_count: number }>("/recommendations/unread-count/"),
+    apiClient<{ count: number }>("/recommendations/unread-count/"),
 };

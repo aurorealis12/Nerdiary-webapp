@@ -40,19 +40,20 @@ export const AuthForm = ({ defaultTab = "login" }: AuthFormProps) => {
     }
 
     const handleApiError = (error: unknown) => {
-        if (error instanceof ApiError) {
-            if (error.status === 400 && error.fieldErrors) {
-                setFieldErrors(error.fieldErrors);
-                // DRF często umieszcza ogólne błędy walidacji pod kluczem "non_field_errors"
-                if (error.fieldErrors.non_field_errors) {
-                    setGeneralError(formatErrors(error.fieldErrors.non_field_errors));
-                } 
-                } else {
-                    // Dla 403, 404, 429 pokazujemy główny komunikat błędu
-                    setGeneralError(error.message);
-                }
+        if (!(error instanceof ApiError)) {
+            setGeneralError("Błąd połączenia z serwerem.");
+            return;
+        }
+        if (error.status === 400 && error.fieldErrors) {
+            setFieldErrors(error.fieldErrors);
+            // Login failures and some registration errors come as "detail" or "non_field_errors".
+            const general = error.fieldErrors.non_field_errors ?? error.fieldErrors.detail;
+            if (general) {
+                setGeneralError(formatErrors(general));
+            }
         } else {
-            setGeneralError("Błąd połaczenia z serwerem.");
+            // 403, 404, 429 and server errors
+            setGeneralError(error.message);
         }
     };
 

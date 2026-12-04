@@ -62,10 +62,8 @@ export const GuestHome = ({ onSelectMedia }: GuestHomeProps) => {
     setAuthModalOpen(true)
   }
 
-  // Sortujemy po ocenie dla sekcji Top 10 oraz bierzemy ostatnio dodane (odwrócona kolejność ID)
-  const popularWorks = [...works]
-    .sort((a, b) => (b.average_rating ?? 0) - (a.average_rating ?? 0))
-    .slice(0, 10)
+  // The API has no average rating yet, so the first 10 catalogue works are shown.
+  const popularWorks = works.slice(0, 10)
 
   const recentlyAdded = [...works].sort((a, b) => b.id - a.id).slice(0, 8)
 
@@ -101,7 +99,7 @@ export const GuestHome = ({ onSelectMedia }: GuestHomeProps) => {
       <section className="rounded-xl border border-[#D5C5B2] bg-[#F3ECE1] p-5 shadow-xs">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-xl font-bold text-[#3B2A1E]">Popularne dzieła</h2>
-          <span className="text-xs font-medium text-[#7D6149]">Top 10 w katalogu</span>
+          <span className="text-xs font-medium text-[#7D6149]">Wybrane z katalogu</span>
         </div>
 
         {isLoadingWorks ? (
@@ -123,11 +121,6 @@ export const GuestHome = ({ onSelectMedia }: GuestHomeProps) => {
                   <span className="rounded bg-[#FAF6F0]/20 px-1.5 py-0.5 text-[10px] font-semibold backdrop-blur-xs">
                     {MEDIA_TYPE_LABELS[item.media_type]}
                   </span>
-                  {item.average_rating != null && (
-                    <span className="rounded bg-amber-500/90 px-1 text-[10px] font-bold text-stone-950">
-                      {Number(item.average_rating).toFixed(1)}
-                    </span>
-                  )}
                 </div>
 
                 <div className="relative z-10">

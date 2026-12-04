@@ -13,9 +13,10 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { worksApi, type Work } from '@/api/works'
+import { worksApi, releaseYear, type Work } from '@/api/works'
 import { libraryApi, type LibraryEntry } from '@/api/library'
 import { useAuth } from '@/contexts/AuthContext'
+import { ApiError } from '@/utils/apiError'
 import { WorkCover, MEDIA_TYPE_LABELS } from '@/components/media/WorkCover'
 
 interface MediaPageProps {
@@ -67,6 +68,7 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) =>
   const [libraryEntry, setLibraryEntry] = useState<LibraryEntry | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
 
   const [hoveredRating, setHoveredRating] = useState<number | null>(null)
   const [followedAuthors, setFollowedAuthors] = useState<number[]>([])
@@ -91,7 +93,7 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) =>
         if (user) {
           const myLib = await libraryApi.getMyLibrary().catch(() => [] as LibraryEntry[])
           const existing = myLib.find(
-            (e) => (typeof e.work === 'object' ? e.work.id : e.work) === mediaId
+            (e) => e.work === mediaId
           )
           setLibraryEntry(existing ?? null)
         } else {
@@ -102,38 +104,51 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) =>
       .finally(() => setIsLoading(false))
   }, [mediaId, user])
 
+  const describeError = (err: unknown) =>
+    err instanceof ApiError ? err.message : 'Nie udało się zapisać zmian. Spróbuj ponownie.'
+
   const handleToggleLibrary = async () => {
     if (!user || !work) return
+    setActionError(null)
 
-    if (libraryEntry) {
-      await libraryApi.deleteEntry(libraryEntry.id)
-      setLibraryEntry(null)
-    } else {
-      const created = await libraryApi.addEntry({
-        work: work.id,
-        status: 'planned',
-        progress: 0,
-      })
-      setLibraryEntry(created)
+    try {
+      if (libraryEntry) {
+        await libraryApi.deleteEntry(libraryEntry.id)
+        setLibraryEntry(null)
+      } else {
+        const created = await libraryApi.addEntry({
+          work: work.id,
+          status: 'planned',
+          progress: 0,
+        })
+        setLibraryEntry(created)
+      }
+    } catch (err) {
+      setActionError(describeError(err))
     }
   }
 
   const handleRate = async (ratingValue: number) => {
     if (!user || !work) return
+    setActionError(null)
 
-    if (libraryEntry) {
-      const updated = await libraryApi.updateEntry(libraryEntry.id, {
-        rating: ratingValue,
-      })
-      setLibraryEntry(updated)
-    } else {
-      const created = await libraryApi.addEntry({
-        work: work.id,
-        status: 'completed',
-        rating: ratingValue,
-        progress: 100,
-      })
-      setLibraryEntry(created)
+    try {
+      if (libraryEntry) {
+        const updated = await libraryApi.updateEntry(libraryEntry.id, {
+          rating: ratingValue,
+        })
+        setLibraryEntry(updated)
+      } else {
+        const created = await libraryApi.addEntry({
+          work: work.id,
+          status: 'completed',
+          rating: ratingValue,
+          progress: 100,
+        })
+        setLibraryEntry(created)
+      }
+    } catch (err) {
+      setActionError(describeError(err))
     }
   }
 
@@ -171,6 +186,7 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) =>
   }
 
   const currentUserRating = libraryEntry?.rating ?? 0
+  const year = releaseYear(work)
 
   return (
     <div className="flex flex-col gap-6">
@@ -186,6 +202,12 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) =>
         </Button>
       </div>
 
+      {actionError && (
+        <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">
+          {actionError}
+        </div>
+      )}
+
       {/* GÓRNA SEKCJA: OKŁADKA + DANE DZIEŁA + PANEL AKCJI */}
       <section className="rounded-xl border border-[#D5C5B2] bg-[#F3ECE1] p-6 shadow-xs">
         <div className="grid grid-cols-1 gap-6 md:grid-cols-12">
@@ -195,16 +217,16 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) =>
               <WorkCover cover={work.cover} title={work.title} mediaType={work.media_type} />
               <div className="absolute inset-0 bg-gradient-to-b from-stone-900/30 via-transparent to-stone-950/85" />
 
-              {work.genre && (
+              {work.genre_names.length > 0 && (
                 <span className="relative z-10 w-fit rounded bg-[#FAF6F0]/20 px-2 py-0.5 text-xs font-semibold uppercase backdrop-blur-xs">
-                  {work.genre}
+                  {work.genre_names[0]}
                 </span>
               )}
 
               <div className="relative z-10 mt-auto">
                 <h2 className="text-xl leading-tight font-black tracking-tight">{work.title}</h2>
-                {work.release_year && (
-                  <p className="mt-1 text-xs text-[#E2D6C5]">{work.release_year}</p>
+                {year && (
+                  <p className="mt-1 text-xs text-[#E2D6C5]">{year}</p>
                 )}
               </div>
             </div>
@@ -224,7 +246,7 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) =>
               </div>
 
               <div className="mt-2 space-y-0.5 text-base font-medium text-[#5C4534]">
-                {work.release_year && <p>{work.release_year}</p>}
+                {year && <p>{year}</p>}
               </div>
 
               <dl className="mt-6 space-y-2.5 border-t border-[#E2D6C5] pt-4 text-sm">
@@ -235,21 +257,13 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) =>
                   </dd>
                 </div>
 
-                {work.genre && (
+                {work.genre_names.length > 0 && (
                   <div className="grid grid-cols-1 gap-1 sm:grid-cols-3">
                     <dt className="font-medium text-[#7D6149]">gatunek</dt>
-                    <dd className="font-medium text-[#3B2A1E] sm:col-span-2">{work.genre}</dd>
+                    <dd className="font-medium text-[#3B2A1E] sm:col-span-2">{work.genre_names.join(', ')}</dd>
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 gap-1 sm:grid-cols-3">
-                  <dt className="font-medium text-[#7D6149]">średnia ocen</dt>
-                  <dd className="font-medium text-[#3B2A1E] sm:col-span-2">
-                    {work.average_rating != null
-                      ? `${Number(work.average_rating).toFixed(1)} / 5`
-                      : 'Brak ocen'}
-                  </dd>
-                </div>
               </dl>
             </div>
           </div>
@@ -285,14 +299,14 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) =>
                 })}
               </div>
 
-              {libraryEntry?.tags && libraryEntry.tags.length > 0 && (
+              {libraryEntry && libraryEntry.tag_names.length > 0 && (
                 <div className="mt-4 flex flex-wrap justify-center gap-1.5">
-                  {libraryEntry.tags.map((tag) => (
+                  {libraryEntry.tag_names.map((name) => (
                     <span
-                      key={tag.id}
+                      key={name}
                       className="rounded-md border border-[#D5C5B2] bg-[#F3ECE1] px-2 py-0.5 text-xs font-medium text-[#5C4534]"
                     >
-                      #{tag.name}
+                      #{name}
                     </span>
                   ))}
                 </div>

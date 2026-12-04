@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Star, Bookmark, FolderHeart, Sparkles, ChevronRight, Eye, EyeOff, } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { apiClient } from "@/api/client";
-import { worksApi, type Work, type PaginatedResponse } from "@/api/works";
+import { worksApi, type Work } from "@/api/works";
 import { libraryApi, type LibraryEntry } from '@/api/library'
 import { WorkCover, MEDIA_TYPE_LABELS } from '@/components/media/WorkCover'
 
@@ -28,13 +27,8 @@ export const UserHome = ({ onSelectMedia }: UserHomeProps) => {
       .finally(() => setIsLoading(false))
   }, [])
 
-  // Dopasowujemy pełny obiekt dzieła z /works/, jeśli /library/ zwraca samo ID w polu `work`
-  const resolveWork = (entry: LibraryEntry): Work | undefined => {
-    if (typeof entry.work === 'object' && entry.work !== null) {
-      return entry.work
-    }
-    return works.find((w) => w.id === entry.work)
-  }
+  // The library API embeds a short form of the work in `work_detail`.
+  const resolveWork = (entry: LibraryEntry) => entry.work_detail
 
   // 4 ostatnio aktualizowane pozycje w bibliotece
   const recentActivities = [...entries]
@@ -42,9 +36,7 @@ export const UserHome = ({ onSelectMedia }: UserHomeProps) => {
     .slice(0, 4)
 
   // Rekomendacje: dzieła z /works/, których użytkownik jeszcze nie ma w bibliotece
-  const libraryWorkIds = new Set(
-    entries.map((e) => (typeof e.work === 'object' ? e.work.id : e.work))
-  )
+  const libraryWorkIds = new Set(entries.map((e) => e.work))
   const recommendations = works
     .filter((w) => !libraryWorkIds.has(w.id))
     .slice(0, 6)
@@ -142,18 +134,15 @@ export const UserHome = ({ onSelectMedia }: UserHomeProps) => {
                           {work.title}
                         </h2>
                         <div className="mt-1 space-y-0.5 text-[11px] leading-tight text-[#7D6149]">
-                          {entry.started_at && (
+                          {entry.started_on && (
                             <p>
                               Data rozpoczęcia:{' '}
-                              {new Date(entry.started_at).toLocaleDateString('pl-PL')}
+                              {new Date(entry.started_on).toLocaleDateString('pl-PL')}
                             </p>
                           )}
-                          {entry.updated_at && (
-                            <p>
-                              Ostatnia aktywność:{' '}
-                              {new Date(entry.updated_at).toLocaleDateString('pl-PL')}
-                            </p>
-                          )}
+                          <p>
+                            Dodano: {new Date(entry.added_at).toLocaleDateString('pl-PL')}
+                          </p>
                         </div>
                       </div>
 
@@ -186,14 +175,14 @@ export const UserHome = ({ onSelectMedia }: UserHomeProps) => {
                           ))}
                         </div>
 
-                        {entry.tags && entry.tags.length > 0 && (
+                        {entry.tag_names.length > 0 && (
                           <div className="flex flex-wrap gap-1">
-                            {entry.tags.map((tag) => (
+                            {entry.tag_names.map((name) => (
                               <span
-                                key={tag.id}
+                                key={name}
                                 className="rounded border border-[#D5C5B2] bg-[#F3ECE1] px-1.5 py-0.5 text-[10px] font-medium text-[#5C4534]"
                               >
-                                #{tag.name}
+                                #{name}
                               </span>
                             ))}
                           </div>
