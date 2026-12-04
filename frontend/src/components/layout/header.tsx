@@ -1,31 +1,11 @@
 import { useState } from 'react'
-import {
-  Search,
-  BookOpen,
-  Film,
-  Gamepad2,
-  Music,
-  Tv,
-  BookMarked,
-  Sparkles,
-  Flame,
-  Users,
-  Feather,
-  User,
-  LogOut,
-  Library,
-  Mail,
-} from 'lucide-react'
+import { Search, BookOpen, Film, Gamepad2, Music, Tv, BookMarked, Sparkles, Flame, Users, Feather, User, LogOut, Library, Mail } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import {
-  NavigationMenu,
-  NavigationMenuContent,
-  NavigationMenuItem,
-  NavigationMenuLink,
-  NavigationMenuList,
-  NavigationMenuTrigger,
-} from '@/components/ui/navigation-menu'
+import { NavigationMenu, NavigationMenuContent, NavigationMenuItem, NavigationMenuLink, NavigationMenuList, NavigationMenuTrigger, } from '@/components/ui/navigation-menu'
+import { useAuth } from '@/contexts/AuthContext'
+import { AuthForm } from '@/components/layout/AuthForm'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 
 const BROWSE_CATEGORIES = [
   { label: 'Książki', href: '/books', icon: BookOpen },
@@ -44,20 +24,20 @@ const COMMUNITY_LINKS = [
 ]
 
 interface HeaderProps {
-  isAuthenticated: boolean
-  username?: string
-  onLoginClick?: () => void
-  onLogoutClick?: () => void
-  onHomeClick?: () => void
+  onHomeClick?: () => void;
 }
 
-export function Header({
-  isAuthenticated,
-  username = 'Użytkownik',
-  onLoginClick,
-  onLogoutClick,
-}: HeaderProps) {
-  const [searchQuery, setSearchQuery] = useState('')
+export const Header = ({ onHomeClick }: HeaderProps) => {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authDefaultTab, setAuthDefaultTab] = useState<"login" | "register">("login");
+
+  const { user, logout, isLoading } = useAuth();
+
+  const openAuthModal = (tab: "login" | "register") => {
+    setAuthDefaultTab(tab);
+    setAuthModalOpen(true);
+  };
 
   return (
     <header className="sticky top-0 z-30 w-full border-b border-[#DFD3C3] bg-[#F3ECE1]/95 backdrop-blur-sm">
@@ -134,7 +114,7 @@ export function Header({
 
         {/* Prawa strona: Zależna od stanu zalogowania */}
         <div className="flex shrink-0 items-center gap-1.5">
-          {isAuthenticated ? (
+          {isLoading ? null : user ? (
             <>
               <Button
                 variant="ghost"
@@ -158,12 +138,12 @@ export function Header({
                 className="h-8 gap-1.5 text-xs font-semibold text-[#4A3525] hover:bg-[#E8DEC8]"
               >
                 <User className="h-3.5 w-3.5" />
-                {username}
+                {user?.username}
               </Button>
               <Button
                 variant="outline"
                 size="sm"
-                onClick={onLogoutClick}
+                onClick={logout}
                 className="h-8 gap-1.5 border-[#D5C5B2] bg-[#FAF6F0] text-xs font-semibold text-[#4A3525] hover:bg-[#E8DEC8]"
               >
                 <LogOut className="h-3.5 w-3.5" />
@@ -175,13 +155,14 @@ export function Header({
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={onLoginClick}
+                onClick={() => openAuthModal("login")}
                 className="h-8 text-xs font-semibold text-[#4A3525] hover:bg-[#E8DEC8]"
               >
                 Zaloguj się
               </Button>
               <Button
                 size="sm"
+                onClick={() => openAuthModal("register")}
                 className="h-8 bg-[#6B4423] text-xs font-semibold text-[#FAF6F0] hover:bg-[#54341A]"
               >
                 Zarejestruj się
@@ -190,6 +171,15 @@ export function Header({
           )}
         </div>
       </div>
+
+      {!user && (
+        <Dialog open={authModalOpen} onOpenChange={setAuthModalOpen}>
+          <DialogContent className="border-none bg-transparent p-0 shadow-none sm:max-w-md">
+            <DialogTitle className="sr-only">Logowanie lub rejestracja</DialogTitle>
+            <AuthForm defaultTab={authDefaultTab} />
+          </DialogContent>
+        </Dialog>
+      )}
     </header>
   )
 }

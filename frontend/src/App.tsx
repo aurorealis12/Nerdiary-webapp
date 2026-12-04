@@ -1,44 +1,48 @@
 import { useState } from 'react'
-import { Header } from '@/components/layout/header'
-import { Footer } from '@/components/layout/footer'
-import { GuestHome } from '@/components/home/guesthome'
-import { UserHome } from '@/components/home/userhome'
-import { MediaPage } from '@/components/media/mediapage'
+import { AuthProvider, useAuth } from '@/contexts/AuthContext'
+import { Header } from '@/components/layout/Header'
+import { Footer } from '@/components/layout/Footer'
+import { GuestHome } from '@/components/home/GuestHome'
+import { UserHome } from '@/components/home/UserHome'
+import { MediaPage } from '@/components/media/MediaPage'
 
-export function App() {
-  const [isAuthenticated, setIsAuthenticated] = useState(false)
+const AppContent = () => {
+  const { user, isLoading } = useAuth()
   const [selectedMediaId, setSelectedMediaId] = useState<number | null>(null)
 
   return (
     <div className="flex min-h-screen flex-col overflow-hidden bg-[#FAF6F0] text-[#3B2A1E]">
-      <Header
-        isAuthenticated={isAuthenticated}
-        username="JanKowalski"
-        onLoginClick={() => setIsAuthenticated(true)}
-        onLogoutClick={() => setIsAuthenticated(false)}
-        onHomeClick={() => setSelectedMediaId(null)} // powrót na stronę główną po kliknięciu logo
-      />
+      <Header onHomeClick={() => setSelectedMediaId(null)} />
 
       <main className="flex-1 overflow-y-auto pt-6">
-        <div className="mx-auto w-[92%] lg:w-[75%] pb-6">
-          {selectedMediaId !== null ? (
+        <div className="mx-auto w-[92%] pb-6 lg:w-[75%]">
+          {isLoading ? (
+            <div className="flex min-h-[50vh] items-center justify-center text-sm text-[#7D6149]">
+              Ładowanie sesji...
+            </div>
+          ) : selectedMediaId !== null ? (
             <MediaPage
               mediaId={selectedMediaId}
               onBack={() => setSelectedMediaId(null)}
               onSelectMedia={(id) => setSelectedMediaId(id)}
             />
-          ) : isAuthenticated ? (
+          ) : user ? (
             <UserHome onSelectMedia={(id) => setSelectedMediaId(id)} />
           ) : (
-            <GuestHome
-              onLoginClick={() => setIsAuthenticated(true)}
-              onSelectMedia={(id) => setSelectedMediaId(id)}
-            />
+            <GuestHome onSelectMedia={(id) => setSelectedMediaId(id)} />
           )}
         </div>
       </main>
 
       <Footer />
     </div>
+  )
+}
+
+export const App = () => {
+  return (
+    <AuthProvider>
+      <AppContent />
+    </AuthProvider>
   )
 }
