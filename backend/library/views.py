@@ -37,7 +37,7 @@ def filter_entries(queryset, params):
         queryset = queryset.filter(status=entry_status)
     if tag := params.get("tag"):
         if not tag.isdecimal():
-            raise ValidationError({"tag": "Expected a tag id."})
+            raise ValidationError({"tag": "Oczekiwano identyfikatora tagu."})
         queryset = queryset.filter(tags__id=tag)
     if media_type := params.get("media_type"):
         queryset = queryset.filter(work__media_type=media_type)
@@ -91,7 +91,7 @@ class WorkViewSet(viewsets.ModelViewSet):
             queryset = queryset.filter(media_type=media_type)
         if genre := params.get("genre"):
             if not genre.isdecimal():
-                raise ValidationError({"genre": "Expected a genre id."})
+                raise ValidationError({"genre": "Oczekiwano identyfikatora gatunku."})
             queryset = queryset.filter(genres__id=genre)
         return queryset
 
@@ -233,7 +233,7 @@ class RecommendationViewSet(
         recommendation = self.get_object()
         work = recommendation.work
         if work.created_by_id not in (None, request.user.id):
-            raise ValidationError({"work": "This work cannot be added to your library."})
+            raise ValidationError({"work": "Nie można dodać tego dzieła do biblioteki."})
         # An existing entry is returned unchanged, so no duplicate is created.
         entry, created = LibraryEntry.objects.get_or_create(user=request.user, work=work)
         self._mark_as_read(recommendation)
