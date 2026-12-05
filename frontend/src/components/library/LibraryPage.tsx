@@ -1,0 +1,325 @@
+import { useEffect, useMemo, useState } from 'react'
+import { LayoutGrid, List as ListIcon, Search, Tags } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { libraryApi, type LibraryEntry, type Ownership } from '@/api/library'
+import type { MediaType } from '@/api/works'
+import { MEDIA_TYPE_LABELS } from '@/components/media/WorkCover'
+import { describeApiError } from '@/utils/apiError'
+import { EntryCard } from './EntryCard'
+import { EntryEditorDialog } from './EntryEditorDialog'
+import { ListsPanel, type Section } from './ListsPanel'
+import { TagManagerDialog } from './TagManagerDialog'
+import {
+  MEDIA_TYPE_ORDER,
+  OWNERSHIP_LABELS,
+  OWNERSHIP_ORDER,
+  STATUS_LABELS,
+  selectClass,
+} from './constants'
+import { useLibraryMeta } from './useLibraryMeta'
+
+type SortKey = 'added' | 'title' | 'rating'
+
+const VIEW_KEY = 'nerdiary.libraryView'
+
+const readView = (): 'compact' | 'expanded' => {
+  try {
+    return localStorage.getItem(VIEW_KEY) === 'compact' ? 'compact' : 'expanded'
+  } catch {
+    return 'expanded'
+  }
+}
+
+interface LibraryPageProps {
+  onSelectMedia: (id: number) => void
+}
+
+export const LibraryPage = ({ onSelectMedia }: LibraryPageProps) => {
+  const { lists, setLists, tags, setTags, error: metaError } = useLibraryMeta()
+  const [entries, setEntries] = useState<LibraryEntry[]>([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  const [section, setSection] = useState<Section>({ kind: 'all' })
+  const [mediaType, setMediaType] = useState<MediaType | ''>('')
+  const [ownership, setOwnership] = useState<Ownership>('')
+  const [tagId, setTagId] = useState<number | null>(null)
+  const [query, setQuery] = useState('')
+  const [sort, setSort] = useState<SortKey>('added')
+  const [view, setView] = useState<'compact' | 'expanded'>(readView)
+
+  const [editing, setEditing] = useState<LibraryEntry | null>(null)
+  const [tagsOpen, setTagsOpen] = useState(false)
+
+  const loadEntries = () =>
+    libraryApi
+      .getMyLibrary()
+      .then((loaded) => {
+        setEntries(loaded)
+        setError(null)
+      })
+      .catch((err) => setError(describeApiError(err)))
+      .finally(() => setIsLoading(false))
+
+  useEffect(() => {
+    void loadEntries()
+  }, [])
+
+  const changeView = (next: 'compact' | 'expanded') => {
+    setView(next)
+    try {
+      localStorage.setItem(VIEW_KEY, next)
+    } catch {
+      // The choice is only a convenience, it works without storage.
+    }
+  }
+
+  const visible = useMemo(() => {
+    const needle = query.trim().toLowerCase()
+    const matches = entries.filter((entry) => {
+      if (section.kind === 'status' && entry.status !== section.status) return false
+      if (section.kind === 'list' && !entry.lists.includes(section.id)) return false
+      if (mediaType && entry.work_detail.media_type !== mediaType) return false
+      if (ownership && entry.ownership !== ownership) return false
+      if (tagId !== null && !entry.tags.includes(tagId)) return false
+      if (needle) {
+        const haystack = [entry.work_detail.title, ...entry.work_detail.creators].join(' ').toLowerCase()
+        if (!needle.split(/\s+/).every((word) => haystack.includes(word))) return false
+      }
+      return true
+    })
+    if (sort === 'title') {
+      matches.sort((a, b) => a.work_detail.title.localeCompare(b.work_detail.title, 'pl'))
+    } else if (sort === 'rating') {
+      matches.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0))
+    }
+    return matches
+  }, [entries, section, mediaType, ownership, tagId, query, sort])
+
+  const hasFilters = mediaType !== '' || ownership !== '' || tagId !== null || query.trim() !== ''
+
+  const resetFilters = () => {
+    setMediaType('')
+    setOwnership('')
+    setTagId(null)
+    setQuery('')
+  }
+
+  const sectionTitle =
+    section.kind === 'status'
+      ? STATUS_LABELS[section.status]
+      : section.kind === 'list'
+        ? (lists.find((list) => list.id === section.id)?.name ?? 'Lista')
+        : 'Wszystko'
+
+  const handleSaved = (saved: LibraryEntry | null) => {
+    if (!editing) return
+    setEntries((current) =>
+      saved
+        ? current.map((entry) => (entry.id === saved.id ? saved : entry))
+        : current.filter((entry) => entry.id !== editing.id)
+    )
+  }
+
+  if (isLoading) {
+    return (
+      <div className="rounded-xl border border-[#D5C5B2] bg-[#F3ECE1] p-10 text-center text-sm text-[#7D6149]">
+        Ładowanie biblioteki...
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl font-extrabold tracking-tight text-[#3B2A1E]">Moja biblioteka</h1>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => setTagsOpen(true)}
+          className="gap-1.5 border-[#D5C5B2] bg-[#FAF6F0] text-xs font-semibold text-[#4A3525] hover:bg-[#E8DEC8]"
+        >
+          <Tags />
+          Zarządzaj tagami
+        </Button>
+      </div>
+
+      {(error || metaError) && (
+        <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error ?? metaError}</div>
+      )}
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="lg:col-span-3">
+          <ListsPanel
+            entries={entries}
+            lists={lists}
+            selected={section}
+            onSelect={setSection}
+            onListsChange={setLists}
+            onListRemoved={(id) => {
+              if (section.kind === 'list' && section.id === id) setSection({ kind: 'all' })
+              void loadEntries()
+            }}
+          />
+        </div>
+
+        <section className="flex flex-col gap-4 lg:col-span-9">
+          {/* PASEK FILTRÓW */}
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#D5C5B2] bg-[#F3ECE1] p-3">
+            <div className="relative min-w-40 flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#8C6D53]" />
+              <Input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Szukaj w bibliotece..."
+                aria-label="Szukaj w bibliotece"
+                className="h-8 border-[#D5C5B2] bg-[#FAF6F0] pl-8 text-sm"
+              />
+            </div>
+
+            <select
+              value={mediaType}
+              onChange={(e) => setMediaType(e.target.value as MediaType | '')}
+              aria-label="Typ"
+              className={selectClass}
+            >
+              <option value="">Wszystkie typy</option>
+              {MEDIA_TYPE_ORDER.map((value) => (
+                <option key={value} value={value}>
+                  {MEDIA_TYPE_LABELS[value]}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={ownership}
+              onChange={(e) => setOwnership(e.target.value as Ownership)}
+              aria-label="Posiadanie"
+              className={selectClass}
+            >
+              <option value="">Posiadanie: dowolne</option>
+              {OWNERSHIP_ORDER.map((value) => (
+                <option key={value} value={value}>
+                  {OWNERSHIP_LABELS[value]}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={tagId ?? ''}
+              onChange={(e) => setTagId(e.target.value ? Number(e.target.value) : null)}
+              aria-label="Tag"
+              className={selectClass}
+            >
+              <option value="">Wszystkie tagi</option>
+              {tags.map((tag) => (
+                <option key={tag.id} value={tag.id}>
+                  #{tag.name}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={sort}
+              onChange={(e) => setSort(e.target.value as SortKey)}
+              aria-label="Sortowanie"
+              className={selectClass}
+            >
+              <option value="added">Ostatnio dodane</option>
+              <option value="title">Tytuł A–Z</option>
+              <option value="rating">Najwyżej ocenione</option>
+            </select>
+
+            <div className="flex overflow-hidden rounded-lg border border-[#D5C5B2]" role="group" aria-label="Widok">
+              <Button
+                variant="ghost"
+                size="icon"
+                title="Widok rozszerzony"
+                aria-pressed={view === 'expanded'}
+                onClick={() => changeView('expanded')}
+                className={`rounded-none ${view === 'expanded' ? 'bg-[#6B4423] text-[#FAF6F0] hover:bg-[#54341A] hover:text-[#FAF6F0]' : 'bg-[#FAF6F0]'}`}
+              >
+                <LayoutGrid />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                title="Widok kompaktowy"
+                aria-pressed={view === 'compact'}
+                onClick={() => changeView('compact')}
+                className={`rounded-none ${view === 'compact' ? 'bg-[#6B4423] text-[#FAF6F0] hover:bg-[#54341A] hover:text-[#FAF6F0]' : 'bg-[#FAF6F0]'}`}
+              >
+                <ListIcon />
+              </Button>
+            </div>
+          </div>
+
+          <div className="flex items-baseline justify-between">
+            <h2 className="text-lg font-bold text-[#3B2A1E]">
+              {sectionTitle} <span className="text-sm font-medium text-[#7D6149]">({visible.length})</span>
+            </h2>
+            {hasFilters && (
+              <Button variant="ghost" size="sm" onClick={resetFilters} className="text-xs text-[#6B4423]">
+                Wyczyść filtry
+              </Button>
+            )}
+          </div>
+
+          {visible.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-[#B8A48C] bg-[#F3ECE1] p-10 text-center text-sm text-[#7D6149]">
+              {entries.length === 0
+                ? 'Twoja biblioteka jest jeszcze pusta. Wyszukaj dzieło i dodaj je przyciskiem „Dodaj do biblioteki”.'
+                : 'Nic nie pasuje do wybranej sekcji i filtrów.'}
+            </div>
+          ) : (
+            <ul
+              className={
+                view === 'compact'
+                  ? 'flex flex-col gap-2'
+                  : 'grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4'
+              }
+            >
+              {visible.map((entry) => (
+                <EntryCard
+                  key={entry.id}
+                  entry={entry}
+                  view={view}
+                  onOpen={onSelectMedia}
+                  onEdit={setEditing}
+                />
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+
+      {editing && (
+        <EntryEditorDialog
+          key={editing.id}
+          work={editing.work_detail}
+          entry={editing}
+          lists={lists}
+          tags={tags}
+          onListsChange={setLists}
+          onTagsChange={setTags}
+          onSaved={handleSaved}
+          onClose={() => setEditing(null)}
+        />
+      )}
+
+      {tagsOpen && (
+        <TagManagerDialog
+          tags={tags}
+          onTagsChange={setTags}
+          onClose={() => {
+            setTagsOpen(false)
+            // Renamed or deleted tags change the names shown on the cards.
+            void loadEntries()
+          }}
+        />
+      )}
+    </div>
+  )
+}

@@ -30,11 +30,12 @@ export interface WorkSummary {
   title: string;
   media_type: MediaType;
   cover: string | null;
+  release_date: string | null; // "YYYY-MM-DD"
+  creators: string[]; // up to 3 names: authors, directors, artists, developers
 }
 
 export interface Work extends WorkSummary {
   original_title: string;
-  release_date: string | null; // "YYYY-MM-DD"
   description: string;
   tagline: string;
   genres: number[]; // genre ids
