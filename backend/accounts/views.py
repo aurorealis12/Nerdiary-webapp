@@ -15,6 +15,7 @@ from .serializers import (
     LoginSerializer,
     PasswordResetConfirmSerializer,
     PasswordResetRequestSerializer,
+    ProfileUpdateSerializer,
     RegisterSerializer,
     UserSerializer,
 )
@@ -44,7 +45,9 @@ class RegisterView(APIView):
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
         login(request, user)
-        return Response(UserSerializer(user).data, status=status.HTTP_201_CREATED)
+        return Response(
+            UserSerializer(user, context={"request": request}).data, status=status.HTTP_201_CREATED
+        )
 
 
 @method_decorator(csrf_protect, name="dispatch")
@@ -64,7 +67,7 @@ class LoginView(APIView):
                 {"detail": "Nieprawidłowa nazwa użytkownika lub hasło."}, status=status.HTTP_400_BAD_REQUEST
             )
         login(request, user)
-        return Response(UserSerializer(user).data)
+        return Response(UserSerializer(user, context={"request": request}).data)
 
 
 class LogoutView(APIView):
@@ -81,7 +84,17 @@ class MeView(APIView):
 
     @extend_schema(responses=UserSerializer)
     def get(self, request):
-        return Response(UserSerializer(request.user).data)
+        return Response(UserSerializer(request.user, context={"request": request}).data)
+
+    # multipart/form-data when sending a photo: avatar (file), country, remove_avatar (true/false)
+    @extend_schema(request=ProfileUpdateSerializer, responses=UserSerializer)
+    def patch(self, request):
+        serializer = ProfileUpdateSerializer(
+            request.user, data=request.data, partial=True, context={"request": request}
+        )
+        serializer.is_valid(raise_exception=True)
+        user = serializer.save()
+        return Response(UserSerializer(user, context={"request": request}).data)
 
 
 @method_decorator(csrf_protect, name="dispatch")

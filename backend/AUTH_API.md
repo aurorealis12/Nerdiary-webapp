@@ -9,10 +9,17 @@ Session cookies with CSRF protection. No token is stored in `localStorage`.
 | POST | `/api/auth/login/` | `username`, `password` | 200 user |
 | POST | `/api/auth/logout/` | | 204 |
 | GET | `/api/auth/me/` | | 200 user |
+| PATCH | `/api/auth/me/` | `avatar` (file), `country`, `remove_avatar` (true/false), all optional | 200 user |
 | POST | `/api/auth/password-reset/` | `email` | 200 `{"detail": "..."}`, always the same answer |
 | POST | `/api/auth/password-reset/confirm/` | `uid`, `token`, `password` | 200 `{"detail": "..."}` |
 
-A user is `{"id", "username", "email", "country"}`.
+A user is `{"id", "username", "email", "country", "avatar", "date_joined"}`.
+
+`PATCH /api/auth/me/` changes the logged-in user's own profile. Send `FormData` when there is a
+photo, and do not set the `Content-Type` header yourself. The photo must be JPEG, PNG or WebP,
+up to 2 MB. It gets a random file name, and the old file is deleted when it is replaced or
+removed. The username and email cannot be changed here. Photos are public (other users see them
+on the profile), so `avatar` is also in `GET /api/users/`.
 
 Errors: 400 invalid data or credentials, 403 not logged in or bad CSRF token,
 429 too many attempts (login: 10 per minute, register: 20 per hour,

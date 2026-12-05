@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { Search, BookOpen, Film, Gamepad2, Music, Tv, BookMarked, Sparkles, Flame, Users, Feather, User, LogOut, Library, Mail } from 'lucide-react'
+import { Search, BookOpen, Film, Gamepad2, Music, Tv, BookMarked, Sparkles, Flame, Users, Feather, LogOut, Library, Mail } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NavigationMenu, NavigationMenuContent, NavigationMenuItem, NavigationMenuLink, NavigationMenuList, NavigationMenuTrigger, } from '@/components/ui/navigation-menu'
 import { useAuth } from '@/contexts/AuthContext'
 import { AuthForm } from '@/components/layout/AuthForm'
+import { UserAvatar } from '@/components/profile/UserAvatar'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 
 const BROWSE_CATEGORIES = [
@@ -25,9 +26,10 @@ const COMMUNITY_LINKS = [
 
 interface HeaderProps {
   onHomeClick?: () => void;
+  onProfileClick?: () => void;
 }
 
-export const Header = ({ onHomeClick }: HeaderProps) => {
+export const Header = ({ onHomeClick, onProfileClick }: HeaderProps) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authDefaultTab, setAuthDefaultTab] = useState<"login" | "register">("login");
@@ -135,10 +137,11 @@ export const Header = ({ onHomeClick }: HeaderProps) => {
               <Button
                 variant="ghost"
                 size="sm"
+                onClick={onProfileClick}
                 className="h-8 gap-1.5 text-xs font-semibold text-[#4A3525] hover:bg-[#E8DEC8]"
               >
-                <User className="h-3.5 w-3.5" />
-                {user?.username}
+                <UserAvatar username={user.username} avatar={user.avatar} className="h-5 w-5 text-[10px]" />
+                {user.username}
               </Button>
               <Button
                 variant="outline"

@@ -4,6 +4,9 @@ export interface User {
     id: number;
     username: string;
     email: string;
+    country: string;
+    avatar: string | null; // absolute URL, null when there is no photo
+    date_joined: string; // ISO date-time
 }
 
 export interface LoginCredentials {
@@ -44,6 +47,13 @@ export const authApi = {
         apiClient<{ detail: string }>("/auth/password-reset/confirm/", {
             method: "POST",
             body: JSON.stringify(data),
+        }),
+
+    // FormData: avatar (file), country, remove_avatar ("true"). Do not set Content-Type.
+    updateProfile: (data: FormData) =>
+        apiClient<User>("/auth/me/", {
+            method: "PATCH",
+            body: data,
         }),
 
     logout: () =>
