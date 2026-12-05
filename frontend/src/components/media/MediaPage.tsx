@@ -21,6 +21,7 @@ import { EntryEditorDialog } from '@/components/library/EntryEditorDialog'
 import { useLibraryMeta } from '@/components/library/useLibraryMeta'
 import { WorkFormDialog } from '@/components/works/WorkFormDialog'
 import { ReviewsCard } from '@/components/media/ReviewsCard'
+import { ReviewDialog } from '@/components/media/ReviewDialog'
 
 const MUSIC_KIND_LABELS: Record<MusicKind, string> = {
   album: 'Album',
@@ -60,7 +61,7 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) =>
   const [hoveredRating, setHoveredRating] = useState<number | null>(null)
   // Changes when the entry is saved, so that the reviews are loaded again.
   const [reviewsVersion, setReviewsVersion] = useState(0)
-  const [focusReview, setFocusReview] = useState(false)
+  const [reviewOpen, setReviewOpen] = useState(false)
 
   useEffect(() => {
     setIsLoading(true)
@@ -183,6 +184,19 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) =>
         <WorkFormDialog work={work} onSaved={setWork} onClose={() => setWorkFormOpen(false)} />
       )}
 
+      {reviewOpen && (
+        <ReviewDialog
+          workId={work.id}
+          workTitle={work.title}
+          entry={libraryEntry}
+          onSaved={(entry) => {
+            setLibraryEntry(entry)
+            setReviewsVersion((version) => version + 1)
+          }}
+          onClose={() => setReviewOpen(false)}
+        />
+      )}
+
       {editorOpen && (
         <EntryEditorDialog
           work={work}
@@ -195,11 +209,7 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) =>
             setLibraryEntry(entry)
             setReviewsVersion((version) => version + 1)
           }}
-          onClose={() => {
-            setEditorOpen(false)
-            setFocusReview(false)
-          }}
-          focusReview={focusReview}
+          onClose={() => setEditorOpen(false)}
         />
       )}
 
@@ -364,10 +374,7 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) =>
               <Button
                 variant="outline"
                 disabled={!user}
-                onClick={() => {
-                  setFocusReview(true)
-                  setEditorOpen(true)
-                }}
+                onClick={() => setReviewOpen(true)}
                 className="w-full justify-center gap-2 border-[#D5C5B2] bg-[#FAF6F0] text-xs font-semibold text-[#4A3525] hover:bg-[#E8DEC8]"
               >
                 <MessageSquarePlus className="h-3.5 w-3.5" />
@@ -460,10 +467,7 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) =>
           workTitle={work.title}
           loggedIn={Boolean(user)}
           reloadKey={reviewsVersion}
-          onWriteReview={() => {
-            setFocusReview(true)
-            setEditorOpen(true)
-          }}
+          onWriteReview={() => setReviewOpen(true)}
         />
       </div>
 
