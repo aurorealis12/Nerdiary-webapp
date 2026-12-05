@@ -113,7 +113,7 @@ class UserListSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = UserList
-        fields = ["id", "name", "entry_count"]
+        fields = ["id", "name", "is_public", "entry_count"]
         # The owner is not a request field, so uniqueness is checked in validate_name().
         validators = []
 
@@ -156,6 +156,16 @@ class LibraryEntrySerializer(serializers.ModelSerializer):
         ]
         # The user is not a request field, so uniqueness is checked in validate_work().
         validators = []
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        if request is None or request.user.id != instance.user_id:
+            # Other people see only the public lists. Without a request we assume the safe case.
+            visible = [item for item in instance.lists.all() if item.is_public]
+            data["lists"] = [item.id for item in visible]
+            data["list_names"] = [item.name for item in visible]
+        return data
 
     def validate_work(self, work):
         if self.instance:

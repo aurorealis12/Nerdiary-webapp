@@ -14,6 +14,7 @@ urlpatterns = [
     path("genres/", views.GenreListView.as_view(), name="genre-list"),
     path("users/", views.UserListView.as_view(), name="user-list"),
     path("users/<str:username>/", views.UserProfileView.as_view(), name="user-profile"),
+    path("users/<str:username>/lists/", views.UserPublicListsView.as_view(), name="user-public-lists"),
     path("users/<str:username>/library/", views.UserLibraryView.as_view(), name="user-library"),
     *router.urls,
 ]

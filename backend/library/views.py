@@ -34,7 +34,7 @@ class DefaultPagination(PageNumberPagination):
     page_size = 20
 
 
-def filter_entries(queryset, params):
+def filter_entries(queryset, params, public_lists_only=False):
     if entry_status := params.get("status"):
         queryset = queryset.filter(status=entry_status)
     if tag := params.get("tag"):
@@ -44,7 +44,11 @@ def filter_entries(queryset, params):
     if list_id := params.get("list"):
         if not list_id.isdecimal():
             raise ValidationError({"list": "Oczekiwano identyfikatora listy."})
-        queryset = queryset.filter(lists__id=list_id)
+        if public_lists_only:
+            # One filter() call, so the same list must be public and have this id.
+            queryset = queryset.filter(lists__id=list_id, lists__is_public=True)
+        else:
+            queryset = queryset.filter(lists__id=list_id)
     if ownership := params.get("ownership"):
         queryset = queryset.filter(ownership=ownership)
     if media_type := params.get("media_type"):
@@ -184,7 +188,29 @@ class UserLibraryView(generics.ListAPIView):
             get_user_model(), username=self.kwargs["username"], is_active=True
         )
         queryset = LibraryEntry.objects.filter(user=owner)
-        return filter_entries(queryset, self.request.query_params)
+        # A hidden list of another user cannot be used as a filter either.
+        return filter_entries(
+            queryset, self.request.query_params, public_lists_only=owner.id != self.request.user.id
+        )
+
+
+class UserPublicListsView(generics.ListAPIView):
+    """The lists a user has not hidden. Your own full set is /api/lists/."""
+
+    serializer_class = UserListSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return UserList.objects.none()
+        owner = get_object_or_404(
+            get_user_model(), username=self.kwargs["username"], is_active=True
+        )
+        return (
+            UserList.objects.filter(owner=owner, is_public=True)
+            .annotate(entry_count=Count("entries"))
+            .order_by("name", "id")
+        )
 
 
 class UserListViewSet(viewsets.ModelViewSet):

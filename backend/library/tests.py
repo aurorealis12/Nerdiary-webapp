@@ -570,3 +570,51 @@ class WorkSearchTests(BaseTests):
     def test_title_search_still_works(self):
         self.assertEqual(self.found("dune"), ["Dune"])
 
+
+class ListVisibilityTests(BaseTests):
+    def setUp(self):
+        super().setUp()
+        self.public = UserList.objects.create(owner=self.bob, name="Ulubione")
+        self.hidden = UserList.objects.create(owner=self.bob, name="Wstydliwe", is_public=False)
+        self.entry = LibraryEntry.objects.create(user=self.bob, work=self.catalogue)
+        self.entry.lists.add(self.public, self.hidden)
+        self.library = reverse("user-library", args=["bob"])
+
+    def entries(self, user, **params):
+        self.client.force_authenticate(user)
+        return self.client.get(self.library, params).data["results"]
+
+    def test_lists_are_public_by_default_and_can_be_hidden(self):
+        self.login(self.alice)
+        url = reverse("userlist-list")
+        created = self.client.post(url, {"name": "Nowa"}, format="json")
+        self.assertTrue(created.data["is_public"])
+        detail = reverse("userlist-detail", args=[created.data["id"]])
+        self.assertFalse(self.client.patch(detail, {"is_public": False}, format="json").data["is_public"])
+
+    def test_owner_sees_all_list_names_but_others_only_public(self):
+        owner_view = self.entries(self.bob)[0]
+        self.assertEqual(sorted(owner_view["list_names"]), ["Ulubione", "Wstydliwe"])
+        other_view = self.entries(self.alice)[0]
+        self.assertEqual(other_view["list_names"], ["Ulubione"])
+        self.assertEqual(other_view["lists"], [self.public.id])
+
+    def test_hidden_list_cannot_be_used_as_a_filter_by_others(self):
+        self.assertEqual(len(self.entries(self.alice, list=self.public.id)), 1)
+        self.assertEqual(self.entries(self.alice, list=self.hidden.id), [])
+        self.assertEqual(len(self.entries(self.bob, list=self.hidden.id)), 1)
+
+    def test_public_lists_endpoint(self):
+        url = reverse("user-public-lists", args=["bob"])
+        self.login(self.alice)
+        names = [item["name"] for item in self.client.get(url).data]
+        self.assertEqual(names, ["Ulubione"])
+        self.assertEqual(self.client.get(reverse("user-public-lists", args=["nobody"])).status_code, 404)
+        self.client.force_authenticate(None)
+        self.assertEqual(self.client.get(url).status_code, 403)
+
+    def test_profile_hides_the_hidden_lists_too(self):
+        self.login(self.alice)
+        data = self.client.get(reverse("user-profile", args=["bob"])).data
+        self.assertEqual(data["recent_activity"][0]["list_names"], ["Ulubione"])
+

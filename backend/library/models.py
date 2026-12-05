@@ -214,6 +214,8 @@ class UserList(models.Model):
 
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="lists")
     name = models.CharField(max_length=50)
+    # Hidden lists are visible only to their owner, and so are their entries' list names.
+    is_public = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

@@ -16,6 +16,7 @@ Log in as described in `AUTH_API.md`. Interactive docs: `/api/docs/`.
 | GET | `/api/users/{username}/library/` | logged in | Read-only. Same filters as your library |
 | GET, POST | `/api/lists/` | logged in | Your lists, with `entry_count` (not paginated) |
 | GET, PATCH, PUT, DELETE | `/api/lists/{id}/` | owner | One of your lists. Deleting it keeps the entries |
+| GET | `/api/users/{username}/lists/` | logged in | The lists that user has not hidden |
 | GET, POST | `/api/tags/` | logged in | Your tags (not paginated) |
 | GET, PATCH, PUT, DELETE | `/api/tags/{id}/` | owner | One of your tags |
 | GET | `/api/recommendations/` | logged in | Your inbox. Filter: `unread=true` |
@@ -89,8 +90,12 @@ automatic ones (the four `status` values and the `ownership` values), which need
 
 An entry has `lists` (ids, only your own can be assigned) and read-only `list_names`. Send
 `lists` in `POST` or `PATCH /api/library/{id}/` to move the entry between lists. List names are
-unique per user ignoring case, at most 50 characters, and a user can have 50 lists. Other users
-can see the list names of your entries in your library, like tag names.
+unique per user ignoring case, at most 50 characters, and a user can have 50 lists.
+
+A list has `is_public` (default `true`). Set it to `false` to hide the list: other users do not see
+it in `/api/users/{username}/lists/`, do not see its name in `lists` / `list_names` of your
+entries (also in profiles), and cannot filter your library by it. Tag names are still visible to
+anyone who can see your library.
 
 ## Search
 
