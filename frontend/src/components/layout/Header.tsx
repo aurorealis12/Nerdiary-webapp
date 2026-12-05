@@ -29,9 +29,10 @@ interface HeaderProps {
   onProfileClick?: () => void;
   onLibraryClick?: () => void;
   onSelectMedia?: (id: number) => void;
+  onSelectFranchise?: (id: number) => void;
 }
 
-export const Header = ({ onHomeClick, onProfileClick, onLibraryClick, onSelectMedia }: HeaderProps) => {
+export const Header = ({ onHomeClick, onProfileClick, onLibraryClick, onSelectMedia, onSelectFranchise }: HeaderProps) => {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authDefaultTab, setAuthDefaultTab] = useState<"login" | "register">("login");
 
@@ -54,7 +55,10 @@ export const Header = ({ onHomeClick, onProfileClick, onLibraryClick, onSelectMe
             <span className="text-xl font-bold text-[#4A3525]">Nerdiary</span>
           </a>
 
-          <SearchBox onSelectMedia={(id) => onSelectMedia?.(id)} />
+          <SearchBox
+            onSelectMedia={(id) => onSelectMedia?.(id)}
+            onSelectFranchise={(id) => onSelectFranchise?.(id)}
+          />
         </div>
 
         {/* Środek: Rozwijane menu z dynamicznymi kategoriami */}

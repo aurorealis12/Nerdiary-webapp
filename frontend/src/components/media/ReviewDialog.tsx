@@ -4,13 +4,14 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
-import { libraryApi, type LibraryEntry } from '@/api/library'
+import { libraryApi, type LibraryEntry, type LibraryStatus } from '@/api/library'
+import { NEW_ENTRY_STATUSES, STATUS_LABELS, progressForNew, selectClass } from '@/components/library/constants'
 import { describeApiError } from '@/utils/apiError'
 
 interface ReviewDialogProps {
   workId: number
   workTitle: string
-  // null when the work is not in the library yet: saving adds it as finished.
+  // null when the work is not in the library yet: saving adds it with the chosen status.
   entry: LibraryEntry | null
   onSaved: (entry: LibraryEntry) => void
   onClose: () => void
@@ -20,6 +21,7 @@ interface ReviewDialogProps {
 export const ReviewDialog = ({ workId, workTitle, entry, onSaved, onClose }: ReviewDialogProps) => {
   const [rating, setRating] = useState<number | null>(entry?.rating ?? null)
   const [review, setReview] = useState(entry?.review ?? '')
+  const [status, setStatus] = useState<LibraryStatus>('completed')
   const [error, setError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -29,7 +31,7 @@ export const ReviewDialog = ({ workId, workTitle, entry, onSaved, onClose }: Rev
     try {
       const saved = entry
         ? await libraryApi.updateEntry(entry.id, { rating, review: text })
-        : await libraryApi.addEntry({ work: workId, status: 'completed', progress: 100, rating, review: text })
+        : await libraryApi.addEntry({ work: workId, status, progress: progressForNew(status), rating, review: text })
       onSaved(saved)
       onClose()
     } catch (err) {
@@ -87,10 +89,24 @@ export const ReviewDialog = ({ workId, workTitle, entry, onSaved, onClose }: Rev
                 aria-label="Treść recenzji"
               />
 
-              <p className="text-[11px] text-[#7D6149]">
-                Recenzję widzą inni zalogowani użytkownicy.
-                {!entry && ' Dzieło zostanie dodane do Twojej biblioteki jako skończone.'}
-              </p>
+              {!entry && (
+                <label className="flex items-center gap-2 text-xs text-[#7D6149]">
+                  Dodaj do biblioteki jako
+                  <select
+                    value={status}
+                    onChange={(e) => setStatus(e.target.value as LibraryStatus)}
+                    className={selectClass}
+                  >
+                    {NEW_ENTRY_STATUSES.map((value) => (
+                      <option key={value} value={value}>
+                        {STATUS_LABELS[value]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+
+              <p className="text-[11px] text-[#7D6149]">Recenzję widzą inni zalogowani użytkownicy.</p>
             </CardContent>
 
             <CardFooter className="flex-wrap gap-2">

@@ -8,6 +8,12 @@ export const STATUS_LABELS: Record<LibraryStatus, string> = {
   dropped: 'Porzucone',
 }
 
+// What a work can be when it is added by rating or reviewing it. "Next" is left out: a rating
+// means that the person has already been through (some of) it.
+export const NEW_ENTRY_STATUSES: LibraryStatus[] = ['completed', 'in_progress', 'dropped']
+
+export const progressForNew = (status: LibraryStatus): number => (status === 'completed' ? 100 : 0)
+
 // The order of the sections in the lists panel.
 export const STATUS_ORDER: LibraryStatus[] = ['in_progress', 'planned', 'completed', 'dropped']
 

@@ -30,13 +30,24 @@ export function WorkCover({ cover, title, mediaType, className = '' }: WorkCover
   const Icon = MEDIA_TYPE_ICONS[mediaType] || Film
 
   if (cover) {
+    // The whole cover is shown (a square album is not cut), and a blurred copy of it fills
+    // the rest of the frame. For a cover with the frame's proportions it looks the same.
     return (
-      <img
-        src={cover}
-        alt={title}
-        loading="lazy"
-        className={`absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-105 ${className}`}
-      />
+      <>
+        <img
+          src={cover}
+          alt=""
+          aria-hidden="true"
+          loading="lazy"
+          className="absolute inset-0 h-full w-full scale-110 object-cover opacity-70 blur-xl"
+        />
+        <img
+          src={cover}
+          alt={title}
+          loading="lazy"
+          className={`absolute inset-0 h-full w-full object-contain transition-transform duration-300 group-hover:scale-105 ${className}`}
+        />
+      </>
     )
   }
 

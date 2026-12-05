@@ -13,7 +13,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { worksApi, releaseYear, formatDuration, type MusicKind, type Work } from '@/api/works'
-import { libraryApi, type LibraryEntry } from '@/api/library'
+import { libraryApi, type LibraryEntry, type LibraryStatus } from '@/api/library'
 import { useAuth } from '@/contexts/AuthContext'
 import { ApiError } from '@/utils/apiError'
 import { WorkCover, MEDIA_TYPE_LABELS } from '@/components/media/WorkCover'
@@ -22,6 +22,13 @@ import { useLibraryMeta } from '@/components/library/useLibraryMeta'
 import { WorkFormDialog } from '@/components/works/WorkFormDialog'
 import { ReviewsCard } from '@/components/media/ReviewsCard'
 import { ReviewDialog } from '@/components/media/ReviewDialog'
+import { UniverseCard } from '@/components/franchise/UniverseCard'
+import {
+  NEW_ENTRY_STATUSES,
+  STATUS_LABELS,
+  progressForNew,
+  selectClass,
+} from '@/components/library/constants'
 
 const MUSIC_KIND_LABELS: Record<MusicKind, string> = {
   album: 'Album',
@@ -43,9 +50,10 @@ interface MediaPageProps {
   mediaId: number
   onBack: () => void
   onSelectMedia?: (id: number) => void
+  onOpenFranchise?: (id: number) => void
 }
 
-export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) => {
+export const MediaPage = ({ mediaId, onBack, onSelectMedia, onOpenFranchise }: MediaPageProps) => {
   const { user } = useAuth()
   const [work, setWork] = useState<Work | null>(null)
   const [similarWorks, setSimilarWorks] = useState<Work[]>([])
@@ -59,6 +67,8 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) =>
   const { lists, setLists, tags, setTags } = useLibraryMeta(Boolean(user))
 
   const [hoveredRating, setHoveredRating] = useState<number | null>(null)
+  // The status of the entry that a first rating creates.
+  const [ratingStatus, setRatingStatus] = useState<LibraryStatus>('completed')
   // Changes when the entry is saved, so that the reviews are loaded again.
   const [reviewsVersion, setReviewsVersion] = useState(0)
   const [reviewOpen, setReviewOpen] = useState(false)
@@ -111,16 +121,17 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) =>
 
     try {
       if (libraryEntry) {
+        // The same star again takes the rating back.
         const updated = await libraryApi.updateEntry(libraryEntry.id, {
-          rating: ratingValue,
+          rating: libraryEntry.rating === ratingValue ? null : ratingValue,
         })
         setLibraryEntry(updated)
       } else {
         const created = await libraryApi.addEntry({
           work: work.id,
-          status: 'completed',
+          status: ratingStatus,
           rating: ratingValue,
-          progress: 100,
+          progress: progressForNew(ratingStatus),
         })
         setLibraryEntry(created)
       }
@@ -309,7 +320,13 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) =>
                       key={starValue}
                       type="button"
                       disabled={!user}
-                      title={user ? `Oceń na ${starValue}` : 'Zaloguj się, aby ocenić'}
+                      title={
+                        !user
+                          ? 'Zaloguj się, aby ocenić'
+                          : currentUserRating === starValue
+                            ? 'Kliknij ponownie, aby usunąć ocenę'
+                            : `Oceń na ${starValue}`
+                      }
                       onMouseEnter={() => setHoveredRating(starValue)}
                       onMouseLeave={() => setHoveredRating(null)}
                       onClick={() => handleRate(starValue)}
@@ -324,6 +341,35 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) =>
                   )
                 })}
               </div>
+
+              {user && !libraryEntry && (
+                <label className="mt-3 flex items-center justify-center gap-2 text-xs text-[#7D6149]">
+                  Dodaj jako
+                  <select
+                    value={ratingStatus}
+                    onChange={(e) => setRatingStatus(e.target.value as LibraryStatus)}
+                    className={selectClass}
+                  >
+                    {NEW_ENTRY_STATUSES.map((value) => (
+                      <option key={value} value={value}>
+                        {STATUS_LABELS[value]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+
+              {libraryEntry?.rating && (
+                <div className="mt-2 text-center">
+                  <button
+                    type="button"
+                    onClick={() => void handleRate(libraryEntry.rating as number)}
+                    className="cursor-pointer text-xs text-[#7D6149] underline-offset-2 hover:underline"
+                  >
+                    Usuń ocenę
+                  </button>
+                </div>
+              )}
 
               {libraryEntry && libraryEntry.tag_names.length > 0 && (
                 <div className="mt-4 flex flex-wrap justify-center gap-1.5">
@@ -422,6 +468,12 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) =>
           </div>
         </div>
       </section>
+
+      <UniverseCard
+        workId={work.id}
+        onSelectMedia={(id) => onSelectMedia?.(id)}
+        onOpenFranchise={(id) => onOpenFranchise?.(id)}
+      />
 
       {music && music.tracks.length > 0 && (
         <Card className="border-[#D5C5B2] bg-[#F3ECE1] text-[#3B2A1E] shadow-xs">

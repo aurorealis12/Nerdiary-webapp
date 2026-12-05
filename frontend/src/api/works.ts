@@ -78,6 +78,32 @@ export interface ReviewLikeState {
   liked: boolean;
 }
 
+// A series (a book cycle, the games, a show) with its works in order.
+export interface CollectionEntry {
+  position: string; // "1", "2", "Prequel"; may be empty
+  work: WorkSummary;
+}
+
+export interface Collection {
+  id: number;
+  name: string;
+  kind: string; // free text from the admin, for example "books"
+  entries: CollectionEntry[];
+}
+
+// A universe such as "Wiedźmin": all of its series.
+export interface Franchise {
+  id: number;
+  name: string;
+  collections: Collection[];
+}
+
+export interface WorkUniverse {
+  franchises: Franchise[];
+  // The series of the work that are not a part of any franchise.
+  collections: Collection[];
+}
+
 export interface WorksQueryParams {
   search?: string;
   media_type?: MediaType | "";
@@ -179,6 +205,20 @@ export const worksApi = {
 
   unlikeReview: (reviewId: number) =>
     apiClient<ReviewLikeState>(`/reviews/${reviewId}/like/`, { method: "DELETE" }),
+
+  // GET /works/{id}/universe/: franchises and series of the work (guests too)
+  getUniverse: (workId: number) => apiClient<WorkUniverse>(`/works/${workId}/universe/`),
+
+  // GET /franchises/{id}/
+  getFranchise: (id: number) => apiClient<Franchise>(`/franchises/${id}/`),
+
+  // GET /franchises/?search= (id and name only)
+  searchFranchises: async (search: string): Promise<{ id: number; name: string }[]> => {
+    const data = await apiClient<PaginatedResponse<{ id: number; name: string }>>(
+      `/franchises/?search=${encodeURIComponent(search)}`
+    );
+    return data.results ?? [];
+  },
 
   // GET /genres/ (not paginated)
   getGenres: async (): Promise<Genre[]> => {
