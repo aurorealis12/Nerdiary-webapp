@@ -59,6 +59,25 @@ export const formatDuration = (seconds: number): string => {
 export const releaseYear = (work: Pick<Work, "release_date">): string | null =>
   work.release_date ? work.release_date.slice(0, 4) : null;
 
+// A review is the text of someone's library entry, shown on the page of the work.
+export interface Review {
+  id: number; // the id of the library entry
+  user: { id: number; username: string; avatar: string | null };
+  rating: number | null; // 1–5
+  review: string;
+  added_at: string;
+  like_count: number;
+  liked: boolean;
+  is_mine: boolean;
+}
+
+export type ReviewOrdering = "popular" | "new";
+
+export interface ReviewLikeState {
+  like_count: number;
+  liked: boolean;
+}
+
 export interface WorksQueryParams {
   search?: string;
   media_type?: MediaType | "";
@@ -147,6 +166,19 @@ export const worksApi = {
 
   // DELETE /works/{id}/ also removes the author's library entry for it
   remove: (id: number) => apiClient<void>(`/works/${id}/`, { method: "DELETE" }),
+
+  // GET /works/{id}/reviews/?ordering=popular|new&page= (logged in users only)
+  getReviews: (workId: number, ordering: ReviewOrdering, page = 1) =>
+    apiClient<PaginatedResponse<Review>>(
+      `/works/${workId}/reviews/?ordering=${ordering}&page=${page}`
+    ),
+
+  // POST, DELETE /reviews/{id}/like/ (not for your own review)
+  likeReview: (reviewId: number) =>
+    apiClient<ReviewLikeState>(`/reviews/${reviewId}/like/`, { method: "POST" }),
+
+  unlikeReview: (reviewId: number) =>
+    apiClient<ReviewLikeState>(`/reviews/${reviewId}/like/`, { method: "DELETE" }),
 
   // GET /genres/ (not paginated)
   getGenres: async (): Promise<Genre[]> => {

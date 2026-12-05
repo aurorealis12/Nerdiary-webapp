@@ -29,6 +29,8 @@ interface EntryEditorDialogProps {
   // The saved entry, or null when it was removed from the library.
   onSaved: (entry: LibraryEntry | null) => void
   onClose: () => void
+  // Opens with the cursor in the review field.
+  focusReview?: boolean
 }
 
 const toggle = (ids: number[], id: number) =>
@@ -43,6 +45,7 @@ export const EntryEditorDialog = ({
   onTagsChange,
   onSaved,
   onClose,
+  focusReview = false,
 }: EntryEditorDialogProps) => {
   const [status, setStatus] = useState<LibraryStatus>(entry?.status ?? 'planned')
   const [ownership, setOwnership] = useState<Ownership>(entry?.ownership ?? '')
@@ -331,13 +334,17 @@ export const EntryEditorDialog = ({
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="entry-review">Notatka / recenzja</Label>
+                <Label htmlFor="entry-review">Recenzja</Label>
                 <Textarea
                   id="entry-review"
                   value={review}
                   onChange={(e) => setReview(e.target.value)}
+                  autoFocus={focusReview}
                   rows={3}
                 />
+                <p className="text-[11px] text-[#7D6149]">
+                  Recenzję widzą inni zalogowani użytkownicy: na stronie dzieła i w Twoim profilu.
+                </p>
               </div>
             </CardContent>
 

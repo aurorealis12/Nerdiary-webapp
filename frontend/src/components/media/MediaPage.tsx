@@ -5,9 +5,6 @@ import {
   Plus,
   Send,
   MessageSquarePlus,
-  ThumbsUp,
-  MessageSquare,
-  UserPlus,
   Check,
   ArrowLeft,
   Pencil,
@@ -23,6 +20,7 @@ import { WorkCover, MEDIA_TYPE_LABELS } from '@/components/media/WorkCover'
 import { EntryEditorDialog } from '@/components/library/EntryEditorDialog'
 import { useLibraryMeta } from '@/components/library/useLibraryMeta'
 import { WorkFormDialog } from '@/components/works/WorkFormDialog'
+import { ReviewsCard } from '@/components/media/ReviewsCard'
 
 const MUSIC_KIND_LABELS: Record<MusicKind, string> = {
   album: 'Album',
@@ -46,42 +44,6 @@ interface MediaPageProps {
   onSelectMedia?: (id: number) => void
 }
 
-interface ReviewItem {
-  id: number
-  author: string
-  badge?: string
-  rating: number
-  category: 'Popularne' | 'Nowe'
-  content: string
-  likes: number
-  commentsCount: number
-  timeAgo: string
-}
-
-const SAMPLE_REVIEWS: ReviewItem[] = [
-  {
-    id: 1,
-    author: 'Maja Lis',
-    rating: 4,
-    category: 'Popularne',
-    content: 'Świetna pozycja, zdecydowanie warta polecenia!',
-    likes: 24,
-    commentsCount: 3,
-    timeAgo: '2 dni temu',
-  },
-  {
-    id: 2,
-    author: 'Jan Tracz',
-    badge: 'krytyk niezależny',
-    rating: 5,
-    category: 'Nowe',
-    content: 'Bardzo solidne wykonanie i świetny klimat od samego początku.',
-    likes: 11,
-    commentsCount: 1,
-    timeAgo: '5 godz. temu',
-  },
-]
-
 export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) => {
   const { user } = useAuth()
   const [work, setWork] = useState<Work | null>(null)
@@ -96,8 +58,9 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) =>
   const { lists, setLists, tags, setTags } = useLibraryMeta(Boolean(user))
 
   const [hoveredRating, setHoveredRating] = useState<number | null>(null)
-  const [followedAuthors, setFollowedAuthors] = useState<number[]>([])
-  const [likedReviews, setLikedReviews] = useState<number[]>([])
+  // Changes when the entry is saved, so that the reviews are loaded again.
+  const [reviewsVersion, setReviewsVersion] = useState(0)
+  const [focusReview, setFocusReview] = useState(false)
 
   useEffect(() => {
     setIsLoading(true)
@@ -165,18 +128,6 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) =>
     }
   }
 
-  const toggleFollow = (id: number) => {
-    setFollowedAuthors((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    )
-  }
-
-  const toggleLike = (id: number) => {
-    setLikedReviews((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    )
-  }
-
   if (isLoading) {
     return (
       <div className="rounded-xl border border-[#D5C5B2] bg-[#F3ECE1] p-10 text-center text-sm text-[#7D6149]">
@@ -240,8 +191,15 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) =>
           tags={tags}
           onListsChange={setLists}
           onTagsChange={setTags}
-          onSaved={setLibraryEntry}
-          onClose={() => setEditorOpen(false)}
+          onSaved={(entry) => {
+            setLibraryEntry(entry)
+            setReviewsVersion((version) => version + 1)
+          }}
+          onClose={() => {
+            setEditorOpen(false)
+            setFocusReview(false)
+          }}
+          focusReview={focusReview}
         />
       )}
 
@@ -406,10 +364,14 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) =>
               <Button
                 variant="outline"
                 disabled={!user}
+                onClick={() => {
+                  setFocusReview(true)
+                  setEditorOpen(true)
+                }}
                 className="w-full justify-center gap-2 border-[#D5C5B2] bg-[#FAF6F0] text-xs font-semibold text-[#4A3525] hover:bg-[#E8DEC8]"
               >
                 <MessageSquarePlus className="h-3.5 w-3.5" />
-                Dodaj recenzję
+                {libraryEntry?.review ? 'Edytuj recenzję' : 'Dodaj recenzję'}
               </Button>
 
               {isOwnWork && (
@@ -493,87 +455,16 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) =>
           </CardContent>
         </Card>
 
-        <Card className="border-[#D5C5B2] bg-[#F3ECE1] text-[#3B2A1E] shadow-xs lg:col-span-7">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-xl font-bold text-[#3B2A1E]">
-              Opinie o {work.title}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {SAMPLE_REVIEWS.map((review) => {
-              const isFollowed = followedAuthors.includes(review.id)
-              const isLiked = likedReviews.includes(review.id)
-              return (
-                <div
-                  key={review.id}
-                  className="rounded-lg border border-[#D5C5B2] bg-[#FAF6F0] p-3.5"
-                >
-                  <span className="mb-1.5 block text-[11px] font-semibold tracking-wide text-[#8C6D53] uppercase">
-                    {review.category}
-                  </span>
-
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <div className="flex h-7 w-7 items-center justify-center rounded-full bg-[#6B4423] text-xs font-bold text-[#FAF6F0]">
-                        {review.author.charAt(0)}
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-sm font-bold text-[#3B2A1E]">
-                            {review.author}
-                          </span>
-                          <span className="inline-flex items-center gap-0.5 rounded bg-[#E8DEC8] px-1.5 py-0.5 text-xs font-bold text-[#6B4423]">
-                            {review.rating}
-                            <Star className="h-3 w-3 fill-[#8C5A3C] text-[#8C5A3C]" />
-                          </span>
-                        </div>
-                        {review.badge && (
-                          <span className="block text-[11px] text-[#7D6149]">{review.badge}</span>
-                        )}
-                      </div>
-                    </div>
-
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => toggleFollow(review.id)}
-                      className={`h-7 gap-1 border-[#D5C5B2] text-xs ${
-                        isFollowed
-                          ? 'bg-[#6B4423] text-[#FAF6F0] hover:bg-[#54341A] hover:text-[#FAF6F0]'
-                          : 'bg-[#F3ECE1] text-[#4A3525] hover:bg-[#E8DEC8]'
-                      }`}
-                    >
-                      <UserPlus className="h-3 w-3" />
-                      {isFollowed ? 'Obserwujesz' : 'Obserwuj'}
-                    </Button>
-                  </div>
-
-                  <p className="mt-2.5 text-sm leading-relaxed text-[#3B2A1E]">{review.content}</p>
-
-                  <div className="mt-3 flex items-center justify-between border-t border-[#E8DEC8] pt-2 text-xs text-[#7D6149]">
-                    <div className="flex items-center gap-4">
-                      <button
-                        type="button"
-                        onClick={() => toggleLike(review.id)}
-                        className={`flex cursor-pointer items-center gap-1 font-medium transition-colors ${
-                          isLiked ? 'text-[#6B4423]' : 'hover:text-[#3B2A1E]'
-                        }`}
-                      >
-                        <ThumbsUp className="h-3.5 w-3.5" />
-                        Lubię to! {review.likes + (isLiked ? 1 : 0)}
-                      </button>
-                      <span className="flex items-center gap-1">
-                        <MessageSquare className="h-3.5 w-3.5" />
-                        {review.commentsCount}
-                      </span>
-                    </div>
-                    <span>{review.timeAgo}</span>
-                  </div>
-                </div>
-              )
-            })}
-          </CardContent>
-        </Card>
+        <ReviewsCard
+          workId={work.id}
+          workTitle={work.title}
+          loggedIn={Boolean(user)}
+          reloadKey={reviewsVersion}
+          onWriteReview={() => {
+            setFocusReview(true)
+            setEditorOpen(true)
+          }}
+        />
       </div>
 
       {/* DOLNA SEKCJA: PODOBNE TYTUŁY Z /works/ */}
