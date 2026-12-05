@@ -87,7 +87,7 @@ class WorkSerializer(serializers.ModelSerializer):
     # Names of the authors, directors, artists or developers, for the works users add.
     # They are turned into `credits`, so this field is never returned.
     creators = serializers.ListField(
-        child=serializers.CharField(max_length=100),
+        child=serializers.CharField(max_length=100, allow_blank=True),
         write_only=True, required=False, max_length=MAX_CREATORS,
     )
 
