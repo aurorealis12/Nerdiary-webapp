@@ -33,6 +33,24 @@ Lists have 20 items per page: `{"count", "next", "previous", "results"}`. Use `?
 - `progress`: 0-100, default 0
 - `cover`: image URL or `null`. Show a placeholder for `null`.
 
+## Music
+
+A music work is one release (album, EP, single, ...), not a single song. Rating, status and
+library entries belong to the whole release. A work detail has a read-only `music` field,
+`null` for other types:
+
+```json
+"music": {
+  "kind": "album", "label": "Columbia", "track_count": 3, "duration_seconds": 1135,
+  "tracks": [{"number": 1, "title": "So What", "duration_seconds": 545}]
+}
+```
+
+`kind` is `album`, `ep`, `single`, `compilation`, `soundtrack` or `live`. Track length can be
+`null`, and `duration_seconds` is the total of the tracks that have one. The artist is in
+`credits` with role `artist`. For now the music details and tracks are added in the admin
+(`/admin/` > Music details), not through the API.
+
 ## Adding things
 
 A work needs `title` and `media_type`. To upload a cover (max 5 MB), send `FormData` and
@@ -54,7 +72,7 @@ until the sender, recipient or work is deleted.
 
 ## Not covered yet
 
-Suggestions based on your library, media-specific details (for example page count), editing
+Suggestions based on your library, other media-specific details (for example page count), editing
 credits, average ratings. Replaced or deleted cover files stay on disk.
 
 ## Tests

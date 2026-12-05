@@ -7,6 +7,23 @@ export interface Credit {
   role: string;
 }
 
+export type MusicKind = "album" | "ep" | "single" | "compilation" | "soundtrack" | "live";
+
+export interface Track {
+  number: number;
+  title: string;
+  duration_seconds: number | null;
+}
+
+// Only music works have this; it is null for the other types.
+export interface MusicDetails {
+  kind: MusicKind;
+  label: string;
+  track_count: number;
+  duration_seconds: number | null; // total of the tracks that have a length
+  tracks: Track[];
+}
+
 // The short form that other endpoints embed (for example `work_detail` in library entries).
 export interface WorkSummary {
   id: number;
@@ -23,8 +40,19 @@ export interface Work extends WorkSummary {
   genres: number[]; // genre ids
   genre_names: string[];
   credits: Credit[];
+  music: MusicDetails | null;
   created_by: string | null; // username, null for catalogue works
 }
+
+// 545 -> "9:05", 4000 -> "1:06:40"
+export const formatDuration = (seconds: number): string => {
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const rest = String(seconds % 60).padStart(2, "0");
+  return hours > 0
+    ? `${hours}:${String(minutes).padStart(2, "0")}:${rest}`
+    : `${minutes}:${rest}`;
+};
 
 export const releaseYear = (work: Pick<Work, "release_date">): string | null =>
   work.release_date ? work.release_date.slice(0, 4) : null;

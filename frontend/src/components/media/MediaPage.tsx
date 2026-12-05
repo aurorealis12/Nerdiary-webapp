@@ -13,11 +13,20 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { worksApi, releaseYear, type Work } from '@/api/works'
+import { worksApi, releaseYear, formatDuration, type MusicKind, type Work } from '@/api/works'
 import { libraryApi, type LibraryEntry } from '@/api/library'
 import { useAuth } from '@/contexts/AuthContext'
 import { ApiError } from '@/utils/apiError'
 import { WorkCover, MEDIA_TYPE_LABELS } from '@/components/media/WorkCover'
+
+const MUSIC_KIND_LABELS: Record<MusicKind, string> = {
+  album: 'Album',
+  ep: 'EP',
+  single: 'Singiel',
+  compilation: 'Kompilacja',
+  soundtrack: 'Ścieżka dźwiękowa',
+  live: 'Album koncertowy',
+}
 
 interface MediaPageProps {
   mediaId: number
@@ -187,6 +196,8 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) =>
 
   const currentUserRating = libraryEntry?.rating ?? 0
   const year = releaseYear(work)
+  const music = work.music
+  const artists = work.credits.filter((credit) => credit.role === 'artist').map((credit) => credit.name)
 
   return (
     <div className="flex flex-col gap-6">
@@ -256,6 +267,23 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) =>
                     {MEDIA_TYPE_LABELS[work.media_type]}
                   </dd>
                 </div>
+
+                {artists.length > 0 && (
+                  <div className="grid grid-cols-1 gap-1 sm:grid-cols-3">
+                    <dt className="font-medium text-[#7D6149]">wykonawca</dt>
+                    <dd className="font-medium text-[#3B2A1E] sm:col-span-2">{artists.join(', ')}</dd>
+                  </div>
+                )}
+
+                {music && (
+                  <div className="grid grid-cols-1 gap-1 sm:grid-cols-3">
+                    <dt className="font-medium text-[#7D6149]">wydawnictwo</dt>
+                    <dd className="font-medium text-[#3B2A1E] sm:col-span-2">
+                      {MUSIC_KIND_LABELS[music.kind]}
+                      {music.label && `, ${music.label}`}
+                    </dd>
+                  </div>
+                )}
 
                 {work.genre_names.length > 0 && (
                   <div className="grid grid-cols-1 gap-1 sm:grid-cols-3">
@@ -357,6 +385,30 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) =>
           </div>
         </div>
       </section>
+
+      {music && music.tracks.length > 0 && (
+        <Card className="border-[#D5C5B2] bg-[#F3ECE1] text-[#3B2A1E] shadow-xs">
+          <CardHeader>
+            <CardTitle className="text-xl font-bold text-[#3B2A1E]">
+              Lista utworów ({music.track_count}
+              {music.duration_seconds ? `, ${formatDuration(music.duration_seconds)}` : ''})
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ol className="divide-y divide-[#E2D6C5] text-sm">
+              {music.tracks.map((track) => (
+                <li key={track.number} className="flex items-baseline gap-3 py-2">
+                  <span className="w-6 shrink-0 text-right text-[#7D6149]">{track.number}.</span>
+                  <span className="flex-1 font-medium text-[#3B2A1E]">{track.title}</span>
+                  {track.duration_seconds !== null && (
+                    <span className="text-[#7D6149]">{formatDuration(track.duration_seconds)}</span>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </CardContent>
+        </Card>
+      )}
 
       {/* ŚRODKOWA SEKCJA: OPIS DZIEŁA + OPINIE */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">

@@ -9,7 +9,7 @@ from django.urls import reverse
 from PIL import Image
 from rest_framework.test import APITestCase
 
-from .models import Genre, LibraryEntry, Recommendation, Tag, Work
+from .models import Genre, LibraryEntry, MusicDetails, Recommendation, Tag, Track, Work
 
 User = get_user_model()
 
@@ -36,6 +36,34 @@ class WorkApiTests(BaseTests):
         for user in (None, self.alice, self.bob):
             self.client.force_authenticate(user)
             self.assertEqual(self.titles(self.client.get(reverse("work-list"))), ["Dune"])
+
+    def test_music_work_returns_kind_and_tracks(self):
+        album = Work.objects.create(title="Kind of Blue", media_type="music")
+        music = MusicDetails.objects.create(work=album, kind="album", label="Columbia")
+        Track.objects.create(music=music, number=2, title="Freddie Freeloader", duration_seconds=590)
+        Track.objects.create(music=music, number=1, title="So What", duration_seconds=545)
+        Track.objects.create(music=music, number=3, title="Blue in Green")  # no length yet
+        data = self.client.get(self.detail(album)).data["music"]
+        self.assertEqual(data["kind"], "album")
+        self.assertEqual(data["label"], "Columbia")
+        self.assertEqual(data["track_count"], 3)
+        self.assertEqual(data["duration_seconds"], 1135)
+        self.assertEqual([t["title"] for t in data["tracks"]], ["So What", "Freddie Freeloader", "Blue in Green"])
+
+    def test_music_without_tracks_and_other_works_have_no_details(self):
+        empty = Work.objects.create(title="Single", media_type="music")
+        MusicDetails.objects.create(work=empty, kind="single")
+        data = self.client.get(self.detail(empty)).data["music"]
+        self.assertEqual((data["track_count"], data["duration_seconds"], data["tracks"]), (0, None, []))
+        self.assertIsNone(self.client.get(self.detail(self.catalogue)).data["music"])
+
+    def test_track_numbers_are_unique_per_album(self):
+        from django.db import IntegrityError, transaction
+
+        music = MusicDetails.objects.create(work=Work.objects.create(title="A", media_type="music"))
+        Track.objects.create(music=music, number=1, title="One")
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Track.objects.create(music=music, number=1, title="Duplicate")
 
     def test_guest_cannot_open_user_work(self):
         self.assertEqual(self.client.get(self.detail(self.bobs_work)).status_code, 404)
