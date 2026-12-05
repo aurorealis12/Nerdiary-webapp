@@ -34,7 +34,8 @@ export interface WorkSummary {
   creators: string[]; // up to 3 names: authors, directors, artists, developers
 }
 
-export interface Work extends WorkSummary {
+// The full form has `credits` (with roles) instead of the short `creators`.
+export interface Work extends Omit<WorkSummary, "creators"> {
   original_title: string;
   description: string;
   tagline: string;
@@ -64,13 +65,43 @@ export interface WorksQueryParams {
   genre?: number | string; // genre id
 }
 
-export interface CreateWorkData {
+export interface Genre {
+  id: number;
+  name: string;
+}
+
+// The names shown under a title, for a work in the full form.
+export const workCreators = (work: Pick<Work, "credits">): string[] => {
+  const roles = ["author", "director", "artist", "developer"];
+  const names = work.credits.filter((c) => roles.includes(c.role)).map((c) => c.name);
+  return [...new Set(names)].slice(0, 3);
+};
+
+export interface WorkFormData {
   title: string;
   media_type: MediaType;
+  creators?: string[]; // up to 5 names
+  release_date?: string | null; // "YYYY-MM-DD"
   genres?: number[]; // genre ids
   description?: string;
   cover?: File | null;
 }
+
+// Without a cover the data goes as JSON; a file needs multipart.
+const workBody = (data: Partial<WorkFormData>): BodyInit => {
+  if (!data.cover) {
+    const { cover: _cover, ...json } = data;
+    return JSON.stringify(json);
+  }
+  const formData = new FormData();
+  Object.entries(data).forEach(([key, value]) => {
+    if (value === undefined || value === null || key === "cover") return;
+    if (Array.isArray(value)) value.forEach((item) => formData.append(key, String(item)));
+    else formData.append(key, String(value));
+  });
+  formData.append("cover", data.cover);
+  return formData;
+};
 
 export interface PaginatedResponse<T> {
   count: number;
@@ -98,18 +129,28 @@ export const worksApi = {
   // GET /works/{id}/
   getById: (id: number) => apiClient<Work>(`/works/${id}/`),
 
-  // POST /works/ (wysyłka FormData ze względu na plik okładki)
-  create: (data: CreateWorkData) => {
-    const formData = new FormData();
-    formData.append("title", data.title);
-    formData.append("media_type", data.media_type);
-    data.genres?.forEach((id) => formData.append("genres", String(id)));
-    if (data.description) formData.append("description", data.description);
-    if (data.cover) formData.append("cover", data.cover);
+  // GET /works/?mine=true: the works added by the logged-in user
+  getMine: async (search?: string): Promise<Work[]> => {
+    const params = new URLSearchParams({ mine: "true" });
+    if (search) params.set("search", search);
+    const data = await apiClient<Work[] | PaginatedResponse<Work>>(`/works/?${params}`);
+    return Array.isArray(data) ? data : (data.results ?? []);
+  },
 
-    return apiClient<Work>("/works/", {
-      method: "POST",
-      body: formData,
-    });
+  // POST /works/
+  create: (data: WorkFormData) =>
+    apiClient<Work>("/works/", { method: "POST", body: workBody(data) }),
+
+  // PATCH /works/{id}/ (the author only). Sending `creators` replaces them.
+  update: (id: number, data: Partial<WorkFormData>) =>
+    apiClient<Work>(`/works/${id}/`, { method: "PATCH", body: workBody(data) }),
+
+  // DELETE /works/{id}/ also removes the author's library entry for it
+  remove: (id: number) => apiClient<void>(`/works/${id}/`, { method: "DELETE" }),
+
+  // GET /genres/ (not paginated)
+  getGenres: async (): Promise<Genre[]> => {
+    const data = await apiClient<Genre[] | PaginatedResponse<Genre>>("/genres/");
+    return Array.isArray(data) ? data : (data.results ?? []);
   },
 };

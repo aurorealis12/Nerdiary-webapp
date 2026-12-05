@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { LayoutGrid, List as ListIcon, Search, Tags } from 'lucide-react'
+import { LayoutGrid, List as ListIcon, Plus, Search, Tags } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { libraryApi, type LibraryEntry, type Ownership } from '@/api/library'
-import type { MediaType } from '@/api/works'
+import type { MediaType, Work } from '@/api/works'
+import { WorkFormDialog } from '@/components/works/WorkFormDialog'
 import { MEDIA_TYPE_LABELS } from '@/components/media/WorkCover'
 import { describeApiError } from '@/utils/apiError'
 import { EntryCard } from './EntryCard'
@@ -51,6 +52,9 @@ export const LibraryPage = ({ onSelectMedia }: LibraryPageProps) => {
 
   const [editing, setEditing] = useState<LibraryEntry | null>(null)
   const [tagsOpen, setTagsOpen] = useState(false)
+  const [creatingWork, setCreatingWork] = useState(false)
+  // A work that was just added by the user, waiting for its library entry.
+  const [newWork, setNewWork] = useState<Work | null>(null)
 
   const loadEntries = () =>
     libraryApi
@@ -114,11 +118,14 @@ export const LibraryPage = ({ onSelectMedia }: LibraryPageProps) => {
         : 'Wszystko'
 
   const handleSaved = (saved: LibraryEntry | null) => {
-    if (!editing) return
+    if (!saved) {
+      if (editing) setEntries((current) => current.filter((entry) => entry.id !== editing.id))
+      return
+    }
     setEntries((current) =>
-      saved
+      current.some((entry) => entry.id === saved.id)
         ? current.map((entry) => (entry.id === saved.id ? saved : entry))
-        : current.filter((entry) => entry.id !== editing.id)
+        : [saved, ...current]
     )
   }
 
@@ -134,15 +141,25 @@ export const LibraryPage = ({ onSelectMedia }: LibraryPageProps) => {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-extrabold tracking-tight text-[#3B2A1E]">Moja biblioteka</h1>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setTagsOpen(true)}
-          className="gap-1.5 border-[#D5C5B2] bg-[#FAF6F0] text-xs font-semibold text-[#4A3525] hover:bg-[#E8DEC8]"
-        >
-          <Tags />
-          Zarządzaj tagami
-        </Button>
+        <div className="flex gap-2">
+          <Button
+            size="sm"
+            onClick={() => setCreatingWork(true)}
+            className="gap-1.5 bg-[#6B4423] text-xs font-semibold text-[#FAF6F0] hover:bg-[#54341A]"
+          >
+            <Plus />
+            Dodaj własne dzieło
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setTagsOpen(true)}
+            className="gap-1.5 border-[#D5C5B2] bg-[#FAF6F0] text-xs font-semibold text-[#4A3525] hover:bg-[#E8DEC8]"
+          >
+            <Tags />
+            Zarządzaj tagami
+          </Button>
+        </div>
       </div>
 
       {(error || metaError) && (
@@ -306,6 +323,24 @@ export const LibraryPage = ({ onSelectMedia }: LibraryPageProps) => {
           onTagsChange={setTags}
           onSaved={handleSaved}
           onClose={() => setEditing(null)}
+        />
+      )}
+
+      {creatingWork && (
+        <WorkFormDialog onSaved={setNewWork} onClose={() => setCreatingWork(false)} />
+      )}
+
+      {newWork && (
+        <EntryEditorDialog
+          key={newWork.id}
+          work={newWork}
+          entry={null}
+          lists={lists}
+          tags={tags}
+          onListsChange={setLists}
+          onTagsChange={setTags}
+          onSaved={handleSaved}
+          onClose={() => setNewWork(null)}
         />
       )}
 

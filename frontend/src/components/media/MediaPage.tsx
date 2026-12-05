@@ -10,6 +10,8 @@ import {
   UserPlus,
   Check,
   ArrowLeft,
+  Pencil,
+  Trash2,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -20,6 +22,7 @@ import { ApiError } from '@/utils/apiError'
 import { WorkCover, MEDIA_TYPE_LABELS } from '@/components/media/WorkCover'
 import { EntryEditorDialog } from '@/components/library/EntryEditorDialog'
 import { useLibraryMeta } from '@/components/library/useLibraryMeta'
+import { WorkFormDialog } from '@/components/works/WorkFormDialog'
 
 const MUSIC_KIND_LABELS: Record<MusicKind, string> = {
   album: 'Album',
@@ -29,6 +32,13 @@ const MUSIC_KIND_LABELS: Record<MusicKind, string> = {
   soundtrack: 'Ścieżka dźwiękowa',
   live: 'Album koncertowy',
 }
+
+const CREATOR_ROLES: [string, string][] = [
+  ['author', 'autor'],
+  ['director', 'reżyser'],
+  ['artist', 'wykonawca'],
+  ['developer', 'deweloper'],
+]
 
 interface MediaPageProps {
   mediaId: number
@@ -81,6 +91,8 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) =>
   const [error, setError] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [editorOpen, setEditorOpen] = useState(false)
+  const [workFormOpen, setWorkFormOpen] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const { lists, setLists, tags, setTags } = useLibraryMeta(Boolean(user))
 
   const [hoveredRating, setHoveredRating] = useState<number | null>(null)
@@ -116,6 +128,18 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) =>
 
   const describeError = (err: unknown) =>
     err instanceof ApiError ? err.message : 'Nie udało się zapisać zmian. Spróbuj ponownie.'
+
+  const handleDeleteWork = async () => {
+    if (!work) return
+    setActionError(null)
+    try {
+      await worksApi.remove(work.id)
+      onBack()
+    } catch (err) {
+      setActionError(describeError(err))
+      setConfirmDelete(false)
+    }
+  }
 
   const handleRate = async (ratingValue: number) => {
     if (!user || !work) return
@@ -175,9 +199,14 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) =>
   }
 
   const currentUserRating = libraryEntry?.rating ?? 0
+  const isOwnWork = Boolean(user && work.created_by === user.username)
   const year = releaseYear(work)
   const music = work.music
-  const artists = work.credits.filter((credit) => credit.role === 'artist').map((credit) => credit.name)
+  // One row per role, for example "autor: Frank Herbert".
+  const creatorRows = CREATOR_ROLES.map(([role, label]) => ({
+    label,
+    names: work.credits.filter((credit) => credit.role === role).map((credit) => credit.name),
+  })).filter((row) => row.names.length > 0)
 
   return (
     <div className="flex flex-col gap-6">
@@ -197,6 +226,10 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) =>
         <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">
           {actionError}
         </div>
+      )}
+
+      {workFormOpen && (
+        <WorkFormDialog work={work} onSaved={setWork} onClose={() => setWorkFormOpen(false)} />
       )}
 
       {editorOpen && (
@@ -261,12 +294,12 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) =>
                   </dd>
                 </div>
 
-                {artists.length > 0 && (
-                  <div className="grid grid-cols-1 gap-1 sm:grid-cols-3">
-                    <dt className="font-medium text-[#7D6149]">wykonawca</dt>
-                    <dd className="font-medium text-[#3B2A1E] sm:col-span-2">{artists.join(', ')}</dd>
+                {creatorRows.map((row) => (
+                  <div key={row.label} className="grid grid-cols-1 gap-1 sm:grid-cols-3">
+                    <dt className="font-medium text-[#7D6149]">{row.label}</dt>
+                    <dd className="font-medium text-[#3B2A1E] sm:col-span-2">{row.names.join(', ')}</dd>
                   </div>
-                )}
+                ))}
 
                 {music && (
                   <div className="grid grid-cols-1 gap-1 sm:grid-cols-3">
@@ -378,6 +411,44 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) =>
                 <MessageSquarePlus className="h-3.5 w-3.5" />
                 Dodaj recenzję
               </Button>
+
+              {isOwnWork && (
+                <div className="mt-1 flex flex-col gap-2 border-t border-[#E2D6C5] pt-3">
+                  <p className="text-center text-[11px] text-[#7D6149]">To Twoje własne dzieło</p>
+                  <Button
+                    variant="outline"
+                    onClick={() => setWorkFormOpen(true)}
+                    className="w-full justify-center gap-2 border-[#D5C5B2] bg-[#FAF6F0] text-xs font-semibold text-[#4A3525] hover:bg-[#E8DEC8]"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    Edytuj dzieło
+                  </Button>
+                  {confirmDelete ? (
+                    <div className="flex flex-col gap-1.5">
+                      <p className="text-center text-[11px] text-destructive">
+                        Usunie też Twój wpis w bibliotece. Tego nie cofniesz.
+                      </p>
+                      <div className="flex gap-2">
+                        <Button variant="destructive" className="flex-1 text-xs" onClick={() => void handleDeleteWork()}>
+                          Usuń
+                        </Button>
+                        <Button variant="ghost" className="flex-1 text-xs" onClick={() => setConfirmDelete(false)}>
+                          Nie
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <Button
+                      variant="ghost"
+                      onClick={() => setConfirmDelete(true)}
+                      className="w-full justify-center gap-2 text-xs font-semibold text-destructive"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Usuń dzieło
+                    </Button>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>

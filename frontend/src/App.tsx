@@ -50,6 +50,7 @@ const AppContent = () => {
           setProfileUsername(null)
           setLibraryOpen(true)
         }}
+        onSelectMedia={(id) => setSelectedMediaId(id)}
       />
 
       <main className="flex-1 overflow-y-auto pt-6">
