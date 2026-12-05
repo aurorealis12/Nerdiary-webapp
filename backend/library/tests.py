@@ -125,6 +125,93 @@ class WorkApiTests(BaseTests):
         self.assertEqual(invalid.status_code, 400)
 
 
+class OwnWorkCreatorsTests(BaseTests):
+    def setUp(self):
+        super().setUp()
+        self.login()
+        self.url = reverse("work-list")
+
+    def add(self, **extra):
+        data = {"title": "My book", "media_type": "book", **extra}
+        return self.client.post(self.url, data, format="json")
+
+    def test_creators_become_credits_with_a_role_for_the_type(self):
+        response = self.add(creators=["Ann Lee", "Cher"])
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(
+            response.data["credits"],
+            [{"name": "Ann Lee", "role": "author"}, {"name": "Cher", "role": "author"}],
+        )
+        self.assertNotIn("creators", response.data)
+        self.assertEqual(response.data["created_by"], "alice")
+
+    def test_role_depends_on_the_media_type(self):
+        roles = {"movie": "director", "music": "artist", "game": "developer", "comic": "author"}
+        for media_type, role in roles.items():
+            response = self.add(media_type=media_type, creators=["Ann Lee"])
+            self.assertEqual(response.data["credits"][0]["role"], role, media_type)
+
+    def test_existing_person_is_reused_ignoring_case(self):
+        existing = Person.objects.create(first_name="Frank", last_name="Herbert")
+        self.add(creators=["frank herbert"])
+        self.assertEqual(Person.objects.filter(last_name__iexact="herbert").count(), 1)
+        self.assertEqual(Credit.objects.filter(person=existing).count(), 1)
+
+    def test_names_are_cleaned_and_duplicates_dropped(self):
+        response = self.add(creators=["  Ann   Lee ", "ann lee", "   "])
+        self.assertEqual([credit["name"] for credit in response.data["credits"]], ["Ann Lee"])
+
+    def test_too_many_creators(self):
+        response = self.add(creators=[f"Person {number}" for number in range(6)])
+        self.assertEqual(response.status_code, 400)
+
+    def test_creators_are_searchable_and_shown_in_the_library(self):
+        work_id = self.add(creators=["Ann Lee"]).data["id"]
+        found = self.client.get(self.url, {"mine": "true", "search": "lee"})
+        self.assertEqual(self.titles(found), ["My book"])
+        entry = self.client.post(reverse("library-entry-list"), {"work": work_id}, format="json")
+        self.assertEqual(entry.data["work_detail"]["creators"], ["Ann Lee"])
+
+    def test_patch_replaces_creators_and_keeps_them_without_the_field(self):
+        work_id = self.add(creators=["Ann Lee"]).data["id"]
+        url = reverse("work-detail", args=[work_id])
+        self.client.patch(url, {"title": "Renamed"}, format="json")
+        self.assertEqual(self.client.get(url).data["credits"][0]["name"], "Ann Lee")
+        response = self.client.patch(url, {"creators": ["Bo Yang"]}, format="json")
+        self.assertEqual(response.data["credits"], [{"name": "Bo Yang", "role": "author"}])
+
+    def test_changing_the_type_changes_the_role(self):
+        work_id = self.add(creators=["Ann Lee"]).data["id"]
+        response = self.client.patch(
+            reverse("work-detail", args=[work_id]), {"media_type": "movie"}, format="json"
+        )
+        self.assertEqual(response.data["credits"][0]["role"], "director")
+
+    def test_only_the_author_can_change_creators(self):
+        work_id = self.add(creators=["Ann Lee"]).data["id"]
+        self.login(self.bob)
+        response = self.client.patch(
+            reverse("work-detail", args=[work_id]), {"creators": ["Bo Yang"]}, format="json"
+        )
+        self.assertIn(response.status_code, (403, 404))
+        self.login()
+        self.assertEqual(
+            self.client.get(reverse("work-detail", args=[work_id])).data["credits"][0]["name"], "Ann Lee"
+        )
+
+    def test_limit_of_own_works(self):
+        from . import serializers
+
+        original = serializers.MAX_OWN_WORKS
+        serializers.MAX_OWN_WORKS = 2
+        try:
+            self.assertEqual(self.add(title="One").status_code, 201)
+            self.assertEqual(self.add(title="Two").status_code, 201)
+            self.assertEqual(self.add(title="Three").status_code, 400)
+        finally:
+            serializers.MAX_OWN_WORKS = original
+
+
 class CoverUploadTests(BaseTests):
     def setUp(self):
         super().setUp()

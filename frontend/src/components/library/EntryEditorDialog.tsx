@@ -19,7 +19,7 @@ import { describeApiError } from '@/utils/apiError'
 import { OWNERSHIP_LABELS, OWNERSHIP_ORDER, STATUS_LABELS, STATUS_ORDER, selectClass } from './constants'
 
 interface EntryEditorDialogProps {
-  work: WorkSummary
+  work: Pick<WorkSummary, 'id' | 'title'>
   // null when the work is not in the library yet: saving adds it.
   entry: LibraryEntry | null
   lists: UserList[]

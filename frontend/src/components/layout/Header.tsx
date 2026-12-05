@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { Search, BookOpen, Film, Gamepad2, Music, Tv, BookMarked, Sparkles, Flame, Users, Feather, LogOut, Library, Mail } from 'lucide-react'
+import { BookOpen, Film, Gamepad2, Music, Tv, BookMarked, Sparkles, Flame, Users, Feather, LogOut, Library, Mail } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { NavigationMenu, NavigationMenuContent, NavigationMenuItem, NavigationMenuLink, NavigationMenuList, NavigationMenuTrigger, } from '@/components/ui/navigation-menu'
 import { useAuth } from '@/contexts/AuthContext'
 import { AuthForm } from '@/components/layout/AuthForm'
 import { UserAvatar } from '@/components/profile/UserAvatar'
+import { SearchBox } from '@/components/layout/SearchBox'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 
 const BROWSE_CATEGORIES = [
@@ -28,10 +28,10 @@ interface HeaderProps {
   onHomeClick?: () => void;
   onProfileClick?: () => void;
   onLibraryClick?: () => void;
+  onSelectMedia?: (id: number) => void;
 }
 
-export const Header = ({ onHomeClick, onProfileClick, onLibraryClick }: HeaderProps) => {
-  const [searchQuery, setSearchQuery] = useState('');
+export const Header = ({ onHomeClick, onProfileClick, onLibraryClick, onSelectMedia }: HeaderProps) => {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authDefaultTab, setAuthDefaultTab] = useState<"login" | "register">("login");
 
@@ -54,16 +54,7 @@ export const Header = ({ onHomeClick, onProfileClick, onLibraryClick }: HeaderPr
             <span className="text-xl font-bold text-[#4A3525]">Nerdiary</span>
           </a>
 
-          <div className="relative ml-2 max-w-xs flex-1">
-            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#8C6D53]" />
-            <Input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Szukaj filmów, gier, książek..."
-              className="h-9 border-[#D5C5B2] bg-[#FAF6F0] pl-9 text-sm text-[#3B2A1E] placeholder:text-[#9A7E66]"
-            />
-          </div>
+          <SearchBox onSelectMedia={(id) => onSelectMedia?.(id)} />
         </div>
 
         {/* Środek: Rozwijane menu z dynamicznymi kategoriami */}

@@ -3,9 +3,32 @@ from django.db import IntegrityError, transaction
 from django.db.models import Count
 from rest_framework import serializers
 
-from .models import Credit, Genre, LibraryEntry, MusicDetails, Recommendation, Tag, Track, UserList, Work
+from .models import (
+    Credit,
+    Genre,
+    LibraryEntry,
+    MusicDetails,
+    Person,
+    Recommendation,
+    Tag,
+    Track,
+    UserList,
+    Work,
+)
 
 MAX_COVER_SIZE = 5 * 1024 * 1024
+MAX_OWN_WORKS = 200
+MAX_CREATORS = 5
+
+# The role given to the creators named by the person who adds a work.
+CREATOR_ROLE_BY_TYPE = {
+    Work.MediaType.BOOK: Credit.Role.AUTHOR,
+    Work.MediaType.COMIC: Credit.Role.AUTHOR,
+    Work.MediaType.MOVIE: Credit.Role.DIRECTOR,
+    Work.MediaType.SERIES: Credit.Role.DIRECTOR,
+    Work.MediaType.MUSIC: Credit.Role.ARTIST,
+    Work.MediaType.GAME: Credit.Role.DEVELOPER,
+}
 
 
 class GenreSerializer(serializers.ModelSerializer):
@@ -61,18 +84,72 @@ class WorkSerializer(serializers.ModelSerializer):
     credits = CreditSerializer(many=True, read_only=True)
     # Only for music; null for other works. Added in the admin for now.
     music = MusicDetailsSerializer(read_only=True)
+    # Names of the authors, directors, artists or developers, for the works users add.
+    # They are turned into `credits`, so this field is never returned.
+    creators = serializers.ListField(
+        child=serializers.CharField(max_length=100, allow_blank=True),
+        write_only=True, required=False, max_length=MAX_CREATORS,
+    )
 
     class Meta:
         model = Work
         fields = [
             "id", "title", "original_title", "media_type", "release_date", "description",
-            "tagline", "cover", "genres", "genre_names", "credits", "music", "created_by",
+            "tagline", "cover", "genres", "genre_names", "credits", "music", "creators", "created_by",
         ]
 
     def validate_cover(self, value):
         if value and value.size > MAX_COVER_SIZE:
             raise serializers.ValidationError("Okładka nie może być większa niż 5 MB.")
         return value
+
+    def validate_creators(self, value):
+        names = []
+        for name in value:
+            name = " ".join(name.split())
+            if name and name.lower() not in [existing.lower() for existing in names]:
+                names.append(name)
+        return names
+
+    def validate(self, attrs):
+        request = self.context.get("request")
+        if self.instance is None and request and request.user.is_authenticated:
+            if Work.objects.filter(created_by=request.user).count() >= MAX_OWN_WORKS:
+                raise serializers.ValidationError(
+                    f"Możesz dodać maksymalnie {MAX_OWN_WORKS} własnych dzieł."
+                )
+        return attrs
+
+    def _set_creators(self, work, names):
+        # Only works added by users can be changed through the API, and their credits are
+        # exactly these names, so the old ones are replaced.
+        work.credits.all().delete()
+        role = CREATOR_ROLE_BY_TYPE[work.media_type]
+        for name in names:
+            *first, last = name.split()
+            first_name = " ".join(first)
+            person = Person.objects.filter(
+                first_name__iexact=first_name, last_name__iexact=last
+            ).order_by("id").first() or Person.objects.create(first_name=first_name, last_name=last)
+            Credit.objects.get_or_create(work=work, person=person, role=role)
+
+    def create(self, validated_data):
+        creators = validated_data.pop("creators", [])
+        with transaction.atomic():
+            work = super().create(validated_data)
+            self._set_creators(work, creators)
+        return work
+
+    def update(self, instance, validated_data):
+        creators = validated_data.pop("creators", None)
+        with transaction.atomic():
+            work = super().update(instance, validated_data)
+            if creators is not None:
+                self._set_creators(work, creators)
+            elif "media_type" in validated_data:
+                # A book that became a movie: its creator is now a director.
+                work.credits.update(role=CREATOR_ROLE_BY_TYPE[work.media_type])
+        return work
 
 
 CREATOR_ROLES = (Credit.Role.AUTHOR, Credit.Role.DIRECTOR, Credit.Role.ARTIST, Credit.Role.DEVELOPER)
