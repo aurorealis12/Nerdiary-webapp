@@ -110,6 +110,18 @@ The author can `PATCH` the work. Sending `creators` replaces them, leaving it ou
 changing `media_type` changes their role). A user can add 200 works. Own works are not in the shared
 catalogue: list them with `?mine=true`.
 
+## Reviews
+
+A review is the `review` text of a library entry, so it is written with `PATCH /api/library/{id}/`
+(or when adding the work). Everyone who is logged in can read it.
+
+- `GET /api/works/{id}/reviews/?ordering=popular|new` (paginated, logged in): entries of that work
+  with a non-empty review. Fields: `id` (the entry), `user` (`id`, `username`, `avatar`), `rating`,
+  `review`, `added_at`, `like_count`, `liked` (did you like it), `is_mine`. `popular` (default)
+  sorts by likes, `new` by the date the work was added to the library.
+- `POST /api/reviews/{id}/like/` likes, `DELETE` takes the like back. Both return
+  `{"like_count": 3, "liked": true}` and can be repeated. You cannot like your own review (403).
+
 ## Search
 
 `?search=` on `/api/works/` takes several words. Every word must match the title, the original
