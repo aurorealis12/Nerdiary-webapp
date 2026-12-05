@@ -1,10 +1,14 @@
+import re
+
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.db.models import Count
 from rest_framework import serializers
 
 from .models import (
+    Collection,
     Credit,
+    Franchise,
     Genre,
     LibraryEntry,
     MusicDetails,
@@ -171,6 +175,45 @@ class WorkSummarySerializer(serializers.ModelSerializer):
             if credit.role in CREATOR_ROLES and name not in names:
                 names.append(name)
         return names[:3]
+
+
+def position_key(position):
+    """Natural order of "2", "10", "3.5", "Prequel": numbers first, then the text."""
+    match = re.match(r"\d+(\.\d+)?", position.strip())
+    return (0, float(match.group()), position) if match else (1, 0.0, position.lower())
+
+
+class CollectionSerializer(serializers.ModelSerializer):
+    """A series with its works in order. The view prefetches `entries` with the works."""
+
+    entries = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Collection
+        fields = ["id", "name", "kind", "entries"]
+
+    def get_entries(self, collection):
+        entries = sorted(collection.entries.all(), key=lambda entry: position_key(entry.position))
+        return [
+            {"position": entry.position, "work": WorkSummarySerializer(entry.work, context=self.context).data}
+            for entry in entries
+        ]
+
+
+class FranchiseSerializer(serializers.ModelSerializer):
+    """A universe: all of its series, each with its works (for example books, games and a show)."""
+
+    collections = CollectionSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = Franchise
+        fields = ["id", "name", "collections"]
+
+
+class FranchiseSummarySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Franchise
+        fields = ["id", "name"]
 
 
 class TagSerializer(serializers.ModelSerializer):

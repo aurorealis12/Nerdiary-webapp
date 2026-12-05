@@ -5,6 +5,7 @@ from . import views
 
 router = SimpleRouter()
 router.register("works", views.WorkViewSet, basename="work")
+router.register("franchises", views.FranchiseViewSet, basename="franchise")
 router.register("library", views.LibraryEntryViewSet, basename="library-entry")
 router.register("tags", views.TagViewSet, basename="tag")
 router.register("lists", views.UserListViewSet, basename="userlist")
