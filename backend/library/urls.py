@@ -12,6 +12,7 @@ router.register("recommendations", views.RecommendationViewSet, basename="recomm
 
 urlpatterns = [
     path("genres/", views.GenreListView.as_view(), name="genre-list"),
+    path("reviews/<int:pk>/like/", views.ReviewLikeView.as_view(), name="review-like"),
     path("users/", views.UserListView.as_view(), name="user-list"),
     path("users/<str:username>/", views.UserProfileView.as_view(), name="user-profile"),
     path("users/<str:username>/lists/", views.UserPublicListsView.as_view(), name="user-public-lists"),

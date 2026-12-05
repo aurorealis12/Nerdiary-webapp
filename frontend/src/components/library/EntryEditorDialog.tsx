@@ -331,13 +331,16 @@ export const EntryEditorDialog = ({
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="entry-review">Notatka / recenzja</Label>
+                <Label htmlFor="entry-review">Recenzja</Label>
                 <Textarea
                   id="entry-review"
                   value={review}
                   onChange={(e) => setReview(e.target.value)}
                   rows={3}
                 />
+                <p className="text-[11px] text-[#7D6149]">
+                  Recenzję widzą inni zalogowani użytkownicy: na stronie dzieła i w Twoim profilu.
+                </p>
               </div>
             </CardContent>
 

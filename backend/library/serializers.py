@@ -289,6 +289,24 @@ class LibraryEntrySerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"work": "To dzieło jest już w Twojej bibliotece."})
 
 
+class ReviewSerializer(serializers.ModelSerializer):
+    """A review as other people see it: the text of a library entry with its rating."""
+
+    user = PublicUserSerializer(read_only=True)
+    # Annotated by the view.
+    like_count = serializers.IntegerField(read_only=True)
+    liked = serializers.BooleanField(read_only=True)
+    is_mine = serializers.SerializerMethodField()
+
+    class Meta:
+        model = LibraryEntry
+        fields = ["id", "user", "rating", "review", "added_at", "like_count", "liked", "is_mine"]
+
+    def get_is_mine(self, entry) -> bool:
+        request = self.context.get("request")
+        return request is not None and request.user.id == entry.user_id
+
+
 class RecommendationSerializer(serializers.ModelSerializer):
     sender = serializers.SlugRelatedField(slug_field="username", read_only=True)
     recipient = serializers.SlugRelatedField(
