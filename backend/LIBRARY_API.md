@@ -9,7 +9,7 @@ Log in as described in `AUTH_API.md`. Interactive docs: `/api/docs/`.
 | POST | `/api/works/` | logged in | Add your own work |
 | PATCH, PUT, DELETE | `/api/works/{id}/` | author | Catalogue works are managed in Django admin |
 | GET | `/api/genres/` | everyone | All genres (not paginated) |
-| GET, POST | `/api/library/` | logged in | Your library. Filters: `status`, `ownership`, `media_type`, `tag` (id), `list` (id) |
+| GET, POST | `/api/library/` | logged in | Your library. Filters: `status`, `ownership`, `media_type`, `tag` (id), `list` (id), `work` (id) |
 | GET, PATCH, PUT, DELETE | `/api/library/{id}/` | owner | One of your entries |
 | GET | `/api/users/?search=` | logged in | Usernames and photos only |
 | GET | `/api/users/{username}/` | logged in | Public profile, see below |

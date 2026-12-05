@@ -51,10 +51,16 @@ def filter_entries(queryset, params, public_lists_only=False):
             queryset = queryset.filter(lists__id=list_id)
     if ownership := params.get("ownership"):
         queryset = queryset.filter(ownership=ownership)
+    if work_id := params.get("work"):
+        if not work_id.isdecimal():
+            raise ValidationError({"work": "Oczekiwano identyfikatora dzieła."})
+        queryset = queryset.filter(work_id=work_id)
     if media_type := params.get("media_type"):
         queryset = queryset.filter(work__media_type=media_type)
     return (
-        queryset.select_related("work").prefetch_related("tags", "lists").order_by("-added_at", "-id")
+        queryset.select_related("work")
+        .prefetch_related("tags", "lists", "work__credits__person")
+        .order_by("-added_at", "-id")
     )
 
 
@@ -63,6 +69,7 @@ ENTRY_FILTERS = [
     OpenApiParameter("media_type", str),
     OpenApiParameter("tag", int),
     OpenApiParameter("list", int),
+    OpenApiParameter("work", int),
     OpenApiParameter("ownership", str),
 ]
 
@@ -266,6 +273,7 @@ class RecommendationViewSet(
         queryset = (
             Recommendation.objects.filter(recipient=self.request.user)
             .select_related("sender", "recipient", "work")
+            .prefetch_related("work__credits__person")
             .order_by("-created_at", "-id")
         )
         if self.action == "list" and self.request.query_params.get("unread") == "true":
@@ -286,6 +294,7 @@ class RecommendationViewSet(
         queryset = (
             Recommendation.objects.filter(sender=request.user)
             .select_related("recipient", "work")
+            .prefetch_related("work__credits__person")
             .order_by("-created_at", "-id")
         )
         page = self.paginate_queryset(queryset)
