@@ -4,7 +4,9 @@ import tempfile
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection
 from django.test import override_settings
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from PIL import Image
 from rest_framework.test import APITestCase
@@ -617,4 +619,51 @@ class ListVisibilityTests(BaseTests):
         self.login(self.alice)
         data = self.client.get(reverse("user-profile", args=["bob"])).data
         self.assertEqual(data["recent_activity"][0]["list_names"], ["Ulubione"])
+
+
+class EntryWorkSummaryTests(BaseTests):
+    def setUp(self):
+        super().setUp()
+        self.login()
+        self.url = reverse("library-entry-list")
+        self.film = Work.objects.create(title="Hail Mary", media_type="movie", release_date="2026-03-20")
+        for first, last, role in (
+            ("Phil", "Lord", "director"), ("Christopher", "Miller", "director"),
+            ("Ryan", "Gosling", "actor"), ("Drew", "Goddard", "author"), ("Extra", "Person", "director"),
+        ):
+            person = Person.objects.create(first_name=first, last_name=last)
+            Credit.objects.create(work=self.film, person=person, role=role)
+        self.client.post(self.url, {"work": self.film.id}, format="json")
+        self.client.post(self.url, {"work": self.catalogue.id}, format="json")
+
+    def summary(self, title):
+        results = self.client.get(self.url).data["results"]
+        return next(e["work_detail"] for e in results if e["work_detail"]["title"] == title)
+
+    def test_entry_work_has_release_date_and_creators(self):
+        summary = self.summary("Hail Mary")
+        self.assertEqual(summary["release_date"], "2026-03-20")
+        # Only authors, directors, artists and developers (no actors), at most three.
+        self.assertEqual(len(summary["creators"]), 3)
+        self.assertNotIn("Ryan Gosling", summary["creators"])
+        self.assertEqual(self.summary("Dune")["creators"], [])
+
+    def count_queries(self):
+        with CaptureQueriesContext(connection) as queries:
+            self.assertEqual(self.client.get(self.url).status_code, 200)
+        return len(queries)
+
+    def test_number_of_queries_does_not_grow_with_the_number_of_entries(self):
+        before = self.count_queries()
+        for number in range(4):
+            work = Work.objects.create(title=f"Extra {number}", media_type="book")
+            person = Person.objects.create(first_name="Ann", last_name=str(number))
+            Credit.objects.create(work=work, person=person, role="author")
+            self.client.post(self.url, {"work": work.id}, format="json")
+        self.assertEqual(self.count_queries(), before)
+
+    def test_filter_by_work(self):
+        listed = self.client.get(self.url, {"work": self.film.id}).data["results"]
+        self.assertEqual([e["work_detail"]["title"] for e in listed], ["Hail Mary"])
+        self.assertEqual(self.client.get(self.url, {"work": "abc"}).status_code, 400)
 

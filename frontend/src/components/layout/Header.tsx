@@ -27,9 +27,10 @@ const COMMUNITY_LINKS = [
 interface HeaderProps {
   onHomeClick?: () => void;
   onProfileClick?: () => void;
+  onLibraryClick?: () => void;
 }
 
-export const Header = ({ onHomeClick, onProfileClick }: HeaderProps) => {
+export const Header = ({ onHomeClick, onProfileClick, onLibraryClick }: HeaderProps) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authDefaultTab, setAuthDefaultTab] = useState<"login" | "register">("login");
@@ -121,6 +122,7 @@ export const Header = ({ onHomeClick, onProfileClick }: HeaderProps) => {
               <Button
                 variant="ghost"
                 size="sm"
+                onClick={onLibraryClick}
                 className="h-8 gap-1.5 text-xs font-semibold text-[#4A3525] hover:bg-[#E8DEC8]"
               >
                 <Library className="h-3.5 w-3.5" />

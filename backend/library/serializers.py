@@ -75,10 +75,25 @@ class WorkSerializer(serializers.ModelSerializer):
         return value
 
 
+CREATOR_ROLES = (Credit.Role.AUTHOR, Credit.Role.DIRECTOR, Credit.Role.ARTIST, Credit.Role.DEVELOPER)
+
+
 class WorkSummarySerializer(serializers.ModelSerializer):
+    creators = serializers.SerializerMethodField()
+
     class Meta:
         model = Work
-        fields = ["id", "title", "media_type", "cover"]
+        fields = ["id", "title", "media_type", "cover", "release_date", "creators"]
+
+    def get_creators(self, work) -> list[str]:
+        # The names shown under a title: authors, directors, artists and developers.
+        # Querysets that embed this serializer prefetch credits__person.
+        names = []
+        for credit in work.credits.all():
+            name = str(credit.person)
+            if credit.role in CREATOR_ROLES and name not in names:
+                names.append(name)
+        return names[:3]
 
 
 class TagSerializer(serializers.ModelSerializer):
@@ -266,7 +281,9 @@ class ProfileSerializer(serializers.ModelSerializer):
 
     def _recent(self, queryset, limit):
         entries = (
-            queryset.select_related("work").prefetch_related("tags", "lists").order_by("-added_at", "-id")
+            queryset.select_related("work")
+            .prefetch_related("tags", "lists", "work__credits__person")
+            .order_by("-added_at", "-id")
         )
         return LibraryEntrySerializer(entries[:limit], many=True, context=self.context).data
 

@@ -7,6 +7,7 @@ import { UserHome } from '@/components/home/UserHome'
 import { MediaPage } from '@/components/media/MediaPage'
 import { ResetPasswordPage } from '@/components/layout/ResetPasswordPage'
 import { ProfilePage } from '@/components/profile/ProfilePage'
+import { LibraryPage } from '@/components/library/LibraryPage'
 
 // The reset link from the email opens /reset-hasla?uid=...&token=...
 const getResetParams = () => {
@@ -19,10 +20,12 @@ const AppContent = () => {
   const { user, isLoading } = useAuth()
   const [selectedMediaId, setSelectedMediaId] = useState<number | null>(null)
   const [profileUsername, setProfileUsername] = useState<string | null>(null)
+  const [libraryOpen, setLibraryOpen] = useState(false)
   const [resetParams, setResetParams] = useState(getResetParams)
 
   // Profiles are for logged-in users only.
   const shownProfile = user ? profileUsername : null
+  const shownLibrary = user ? libraryOpen : false
 
   const finishReset = () => {
     window.history.replaceState(null, '', '/')
@@ -35,10 +38,17 @@ const AppContent = () => {
         onHomeClick={() => {
           setSelectedMediaId(null)
           setProfileUsername(null)
+          setLibraryOpen(false)
         }}
         onProfileClick={() => {
           setSelectedMediaId(null)
+          setLibraryOpen(false)
           setProfileUsername(user?.username ?? null)
+        }}
+        onLibraryClick={() => {
+          setSelectedMediaId(null)
+          setProfileUsername(null)
+          setLibraryOpen(true)
         }}
       />
 
@@ -56,6 +66,8 @@ const AppContent = () => {
               onBack={() => setSelectedMediaId(null)}
               onSelectMedia={(id) => setSelectedMediaId(id)}
             />
+          ) : shownLibrary ? (
+            <LibraryPage onSelectMedia={(id) => setSelectedMediaId(id)} />
           ) : shownProfile ? (
             <ProfilePage
               key={shownProfile}

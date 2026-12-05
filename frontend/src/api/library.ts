@@ -3,9 +3,20 @@ import type { PaginatedResponse, WorkSummary } from "./works";
 
 export type LibraryStatus = "planned" | "in_progress" | "completed" | "dropped";
 
+// Separate from the status: "" means that it was not set.
+export type Ownership = "owned" | "borrowed" | "wishlist" | "subscription" | "";
+
 export interface Tag {
   id: number;
   name: string;
+}
+
+// A section of the library made by the user ("Ulubione", "2023 era").
+export interface UserList {
+  id: number;
+  name: string;
+  is_public: boolean;
+  entry_count: number;
 }
 
 export interface LibraryEntry {
@@ -13,11 +24,14 @@ export interface LibraryEntry {
   work: number; // work id
   work_detail: WorkSummary;
   status: LibraryStatus;
+  ownership: Ownership;
   rating: number | null; // 1–5 or null
   progress: number; // 0–100
   review: string;
   tags: number[]; // tag ids
   tag_names: string[];
+  lists: number[]; // list ids
+  list_names: string[];
   added_at: string;
   started_on: string | null; // "YYYY-MM-DD"
   finished_on: string | null;
@@ -26,10 +40,12 @@ export interface LibraryEntry {
 export interface CreateLibraryEntry {
   work: number;
   status?: LibraryStatus;
+  ownership?: Ownership;
   rating?: number | null;
   progress?: number;
   review?: string;
   tags?: number[];
+  lists?: number[];
   started_on?: string | null;
   finished_on?: string | null;
 }
@@ -54,11 +70,32 @@ export interface CreateRecommendation {
 const unwrapList = <T>(data: T[] | PaginatedResponse<T>): T[] =>
   Array.isArray(data) ? data : (data?.results ?? []);
 
+// A safety net against an endless loop: 50 pages is 1000 entries.
+const MAX_PAGES = 50;
+
+// Reads every page of a paginated endpoint.
+const getAllPages = async <T>(path: string): Promise<T[]> => {
+  const separator = path.includes("?") ? "&" : "?";
+  const items: T[] = [];
+  for (let page = 1; page <= MAX_PAGES; page += 1) {
+    const data = await apiClient<T[] | PaginatedResponse<T>>(`${path}${separator}page=${page}`);
+    if (Array.isArray(data)) return data;
+    items.push(...(data.results ?? []));
+    if (!data.next) break;
+  }
+  return items;
+};
+
 export const libraryApi = {
   // Moja biblioteka: GET, POST /library/, PATCH, DELETE /library/{id}/
-  getMyLibrary: async (): Promise<LibraryEntry[]> => {
-    const data = await apiClient<LibraryEntry[] | PaginatedResponse<LibraryEntry>>("/library/");
-    return unwrapList(data);
+  getMyLibrary: () => getAllPages<LibraryEntry>("/library/"),
+
+  // The entry for one work, or null when it is not in the library.
+  findByWork: async (workId: number): Promise<LibraryEntry | null> => {
+    const data = await apiClient<LibraryEntry[] | PaginatedResponse<LibraryEntry>>(
+      `/library/?work=${workId}`
+    );
+    return unwrapList(data)[0] ?? null;
   },
 
   addEntry: (data: CreateLibraryEntry) =>
@@ -79,14 +116,34 @@ export const libraryApi = {
     }),
 
   // Biblioteki innych: GET /users/{username}/library/
-  getUserLibrary: async (username: string): Promise<LibraryEntry[]> => {
-    const data = await apiClient<LibraryEntry[] | PaginatedResponse<LibraryEntry>>(
-      `/users/${encodeURIComponent(username)}/library/`
-    );
+  getUserLibrary: (username: string) =>
+    getAllPages<LibraryEntry>(`/users/${encodeURIComponent(username)}/library/`),
+
+  // Listy: GET, POST /lists/, PATCH, DELETE /lists/{id}/ (not paginated)
+  getLists: async (): Promise<UserList[]> => {
+    const data = await apiClient<UserList[] | PaginatedResponse<UserList>>("/lists/");
     return unwrapList(data);
   },
 
-  // Tagi: GET, POST /tags/
+  createList: (name: string, isPublic = true) =>
+    apiClient<UserList>("/lists/", {
+      method: "POST",
+      body: JSON.stringify({ name, is_public: isPublic }),
+    }),
+
+  updateList: (id: number, data: Partial<Pick<UserList, "name" | "is_public">>) =>
+    apiClient<UserList>(`/lists/${id}/`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
+
+  // The entries stay in the library, only the list is removed.
+  deleteList: (id: number) =>
+    apiClient<void>(`/lists/${id}/`, {
+      method: "DELETE",
+    }),
+
+  // Tagi: GET, POST /tags/, PATCH, DELETE /tags/{id}/
   getTags: async (): Promise<Tag[]> => {
     const data = await apiClient<Tag[] | PaginatedResponse<Tag>>("/tags/");
     return unwrapList(data);
@@ -96,6 +153,17 @@ export const libraryApi = {
     apiClient<Tag>("/tags/", {
       method: "POST",
       body: JSON.stringify({ name }),
+    }),
+
+  updateTag: (id: number, name: string) =>
+    apiClient<Tag>(`/tags/${id}/`, {
+      method: "PATCH",
+      body: JSON.stringify({ name }),
+    }),
+
+  deleteTag: (id: number) =>
+    apiClient<void>(`/tags/${id}/`, {
+      method: "DELETE",
     }),
 
   // Polecenia (Inbox): POST, GET /recommendations/, GET /recommendations/unread-count/

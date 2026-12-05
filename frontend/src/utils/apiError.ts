@@ -24,6 +24,7 @@ export const describeApiError = (error: unknown): string => {
     const text =
       joinMessages(fields.non_field_errors) ||
       joinMessages(fields.detail) ||
+      joinMessages(fields.name) ||
       joinMessages(fields.password) ||
       joinMessages(fields.email);
     if (text) return text;

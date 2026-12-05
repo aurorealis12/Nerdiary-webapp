@@ -18,6 +18,8 @@ import { libraryApi, type LibraryEntry } from '@/api/library'
 import { useAuth } from '@/contexts/AuthContext'
 import { ApiError } from '@/utils/apiError'
 import { WorkCover, MEDIA_TYPE_LABELS } from '@/components/media/WorkCover'
+import { EntryEditorDialog } from '@/components/library/EntryEditorDialog'
+import { useLibraryMeta } from '@/components/library/useLibraryMeta'
 
 const MUSIC_KIND_LABELS: Record<MusicKind, string> = {
   album: 'Album',
@@ -78,6 +80,8 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) =>
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  const [editorOpen, setEditorOpen] = useState(false)
+  const { lists, setLists, tags, setTags } = useLibraryMeta(Boolean(user))
 
   const [hoveredRating, setHoveredRating] = useState<number | null>(null)
   const [followedAuthors, setFollowedAuthors] = useState<number[]>([])
@@ -100,11 +104,8 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) =>
 
         // Jeśli użytkownik jest zalogowany, sprawdzamy czy ma to dzieło w bibliotece
         if (user) {
-          const myLib = await libraryApi.getMyLibrary().catch(() => [] as LibraryEntry[])
-          const existing = myLib.find(
-            (e) => e.work === mediaId
-          )
-          setLibraryEntry(existing ?? null)
+          const existing = await libraryApi.findByWork(mediaId).catch(() => null)
+          setLibraryEntry(existing)
         } else {
           setLibraryEntry(null)
         }
@@ -115,27 +116,6 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) =>
 
   const describeError = (err: unknown) =>
     err instanceof ApiError ? err.message : 'Nie udało się zapisać zmian. Spróbuj ponownie.'
-
-  const handleToggleLibrary = async () => {
-    if (!user || !work) return
-    setActionError(null)
-
-    try {
-      if (libraryEntry) {
-        await libraryApi.deleteEntry(libraryEntry.id)
-        setLibraryEntry(null)
-      } else {
-        const created = await libraryApi.addEntry({
-          work: work.id,
-          status: 'planned',
-          progress: 0,
-        })
-        setLibraryEntry(created)
-      }
-    } catch (err) {
-      setActionError(describeError(err))
-    }
-  }
 
   const handleRate = async (ratingValue: number) => {
     if (!user || !work) return
@@ -217,6 +197,19 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) =>
         <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">
           {actionError}
         </div>
+      )}
+
+      {editorOpen && (
+        <EntryEditorDialog
+          work={work}
+          entry={libraryEntry}
+          lists={lists}
+          tags={tags}
+          onListsChange={setLists}
+          onTagsChange={setTags}
+          onSaved={setLibraryEntry}
+          onClose={() => setEditorOpen(false)}
+        />
       )}
 
       {/* GÓRNA SEKCJA: OKŁADKA + DANE DZIEŁA + PANEL AKCJI */}
@@ -348,7 +341,7 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) =>
             <div className="mt-6 flex flex-col gap-2">
               <Button
                 disabled={!user}
-                onClick={handleToggleLibrary}
+                onClick={() => setEditorOpen(true)}
                 className={`w-full justify-center gap-2 text-xs font-semibold ${
                   libraryEntry
                     ? 'bg-[#4A3525] text-[#FAF6F0] hover:bg-[#3B2A1E]'
@@ -358,12 +351,12 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) =>
                 {libraryEntry ? (
                   <>
                     <Check className="h-4 w-4" />
-                    W Twojej bibliotece
+                    W Twojej bibliotece (edytuj)
                   </>
                 ) : (
                   <>
                     <Plus className="h-4 w-4" />
-                    {user ? 'Dodaj do listy' : 'Zaloguj się, aby dodać'}
+                    {user ? 'Dodaj do biblioteki' : 'Zaloguj się, aby dodać'}
                   </>
                 )}
               </Button>
