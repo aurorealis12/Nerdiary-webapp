@@ -6,6 +6,7 @@ import { GuestHome } from '@/components/home/GuestHome'
 import { UserHome } from '@/components/home/UserHome'
 import { MediaPage } from '@/components/media/MediaPage'
 import { ResetPasswordPage } from '@/components/layout/ResetPasswordPage'
+import { ProfilePage } from '@/components/profile/ProfilePage'
 
 // The reset link from the email opens /reset-hasla?uid=...&token=...
 const getResetParams = () => {
@@ -17,7 +18,11 @@ const getResetParams = () => {
 const AppContent = () => {
   const { user, isLoading } = useAuth()
   const [selectedMediaId, setSelectedMediaId] = useState<number | null>(null)
+  const [profileUsername, setProfileUsername] = useState<string | null>(null)
   const [resetParams, setResetParams] = useState(getResetParams)
+
+  // Profiles are for logged-in users only.
+  const shownProfile = user ? profileUsername : null
 
   const finishReset = () => {
     window.history.replaceState(null, '', '/')
@@ -26,7 +31,16 @@ const AppContent = () => {
 
   return (
     <div className="flex min-h-screen flex-col overflow-hidden bg-[#FAF6F0] text-[#3B2A1E]">
-      <Header onHomeClick={() => setSelectedMediaId(null)} />
+      <Header
+        onHomeClick={() => {
+          setSelectedMediaId(null)
+          setProfileUsername(null)
+        }}
+        onProfileClick={() => {
+          setSelectedMediaId(null)
+          setProfileUsername(user?.username ?? null)
+        }}
+      />
 
       <main className="flex-1 overflow-y-auto pt-6">
         <div className="mx-auto w-[92%] pb-6 lg:w-[75%]">
@@ -40,6 +54,12 @@ const AppContent = () => {
             <MediaPage
               mediaId={selectedMediaId}
               onBack={() => setSelectedMediaId(null)}
+              onSelectMedia={(id) => setSelectedMediaId(id)}
+            />
+          ) : shownProfile ? (
+            <ProfilePage
+              key={shownProfile}
+              username={shownProfile}
               onSelectMedia={(id) => setSelectedMediaId(id)}
             />
           ) : user ? (

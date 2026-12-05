@@ -15,8 +15,44 @@ class UserSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ["id", "username", "email", "country"]
+        fields = ["id", "username", "email", "country", "avatar", "date_joined"]
         read_only_fields = fields
+
+
+MAX_AVATAR_SIZE = 2 * 1024 * 1024
+AVATAR_FORMATS = {"JPEG", "PNG", "WEBP"}
+
+
+class ProfileUpdateSerializer(serializers.ModelSerializer):
+    """What a user can change about themselves. The name and email are not editable here."""
+
+    avatar = serializers.ImageField(required=False)
+    remove_avatar = serializers.BooleanField(write_only=True, required=False)
+
+    class Meta:
+        model = User
+        fields = ["avatar", "country", "remove_avatar"]
+
+    def validate_avatar(self, value):
+        if value.size > MAX_AVATAR_SIZE:
+            raise serializers.ValidationError("Zdjęcie nie może być większe niż 2 MB.")
+        # Django has already checked that the file is an image and read its format.
+        image_format = getattr(getattr(value, "image", None), "format", None)
+        if image_format not in AVATAR_FORMATS:
+            raise serializers.ValidationError("Dozwolone formaty zdjęcia: JPEG, PNG i WebP.")
+        return value
+
+    def update(self, instance, validated_data):
+        remove = validated_data.pop("remove_avatar", False)
+        old_name = instance.avatar.name if instance.avatar else ""
+        if remove and "avatar" not in validated_data:
+            validated_data["avatar"] = ""
+        user = super().update(instance, validated_data)
+        new_name = user.avatar.name if user.avatar else ""
+        if old_name and old_name != new_name:
+            # The replaced or removed file would otherwise stay on disk.
+            user.avatar.storage.delete(old_name)
+        return user
 
 
 class RegisterSerializer(serializers.ModelSerializer):

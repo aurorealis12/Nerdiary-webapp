@@ -213,7 +213,7 @@ class LibraryApiTests(BaseTests):
     def test_user_search_hides_email(self):
         self.login()
         response = self.client.get(reverse("user-list"), {"search": "bo"})
-        self.assertEqual(response.data["results"], [{"id": self.bob.id, "username": "bob"}])
+        self.assertEqual(response.data["results"], [{"id": self.bob.id, "username": "bob", "avatar": None}])
 
 
 class TagApiTests(BaseTests):
@@ -358,3 +358,55 @@ class RecommendationApiTests(BaseTests):
         self.assertEqual(self.client.delete(self.url("detail", recommendation)).status_code, 404)
         self.login(self.bob)
         self.assertEqual(self.client.delete(self.url("detail", recommendation)).status_code, 204)
+
+
+class UserProfileApiTests(BaseTests):
+    def url(self, username="bob"):
+        return reverse("user-profile", args=[username])
+
+    def add(self, title, media_type="book", **entry):
+        work = Work.objects.create(title=title, media_type=media_type)
+        return LibraryEntry.objects.create(user=self.bob, work=work, **entry)
+
+    def test_guest_and_unknown_or_inactive_users(self):
+        self.assertEqual(self.client.get(self.url()).status_code, 403)
+        self.login()
+        self.assertEqual(self.client.get(self.url("nobody")).status_code, 404)
+        User.objects.filter(username="bob").update(is_active=False)
+        self.assertEqual(self.client.get(self.url()).status_code, 404)
+
+    def test_profile_hides_the_email_and_counts_the_library(self):
+        self.add("Film", "movie", status="completed", review="Świetny")
+        self.add("Game", "game", status="planned")
+        self.add("Book", "book", status="completed")
+        self.login()
+        response = self.client.get(self.url())
+        self.assertEqual(response.status_code, 200)
+        data = response.data
+        self.assertNotIn("email", data)
+        self.assertEqual(data["username"], "bob")
+        self.assertIsNone(data["avatar"])
+        self.assertIn("date_joined", data)
+        self.assertEqual(data["library_size"], 3)
+        self.assertEqual(data["completed_count"], 2)
+        self.assertEqual(
+            data["counts_by_type"],
+            {"book": 1, "movie": 1, "series": 0, "music": 0, "game": 1, "comic": 0},
+        )
+
+    def test_recent_activity_and_reviews(self):
+        for number in range(1, 6):
+            self.add(f"Work {number}", review="Opinia" if number % 2 else "")
+        self.login()
+        data = self.client.get(self.url()).data
+        titles = [entry["work_detail"]["title"] for entry in data["recent_activity"]]
+        self.assertEqual(titles, ["Work 5", "Work 4", "Work 3", "Work 2"])
+        reviewed = [entry["work_detail"]["title"] for entry in data["recent_reviews"]]
+        self.assertEqual(reviewed, ["Work 5", "Work 3", "Work 1"])
+
+    def test_empty_library(self):
+        self.login()
+        data = self.client.get(self.url("alice")).data
+        self.assertEqual((data["library_size"], data["recent_activity"], data["recent_reviews"]), (0, [], []))
+        self.assertEqual(sum(data["counts_by_type"].values()), 0)
+

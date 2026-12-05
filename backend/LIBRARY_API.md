@@ -11,7 +11,8 @@ Log in as described in `AUTH_API.md`. Interactive docs: `/api/docs/`.
 | GET | `/api/genres/` | everyone | All genres (not paginated) |
 | GET, POST | `/api/library/` | logged in | Your library. Filters: `status`, `media_type`, `tag` |
 | GET, PATCH, PUT, DELETE | `/api/library/{id}/` | owner | One of your entries |
-| GET | `/api/users/?search=` | logged in | Usernames only |
+| GET | `/api/users/?search=` | logged in | Usernames and photos only |
+| GET | `/api/users/{username}/` | logged in | Public profile, see below |
 | GET | `/api/users/{username}/library/` | logged in | Read-only. Filters: `status`, `media_type`, `tag` |
 | GET, POST | `/api/tags/` | logged in | Your tags (not paginated) |
 | GET, PATCH, PUT, DELETE | `/api/tags/{id}/` | owner | One of your tags |
@@ -32,6 +33,23 @@ Lists have 20 items per page: `{"count", "next", "previous", "results"}`. Use `?
 - `rating`: 1-5 or `null`
 - `progress`: 0-100, default 0
 - `cover`: image URL or `null`. Show a placeholder for `null`.
+
+## Profile
+
+`GET /api/users/{username}/` returns what the profile page shows. The email is never included.
+
+```json
+{
+  "id": 3, "username": "bob", "avatar": "http://localhost:8000/media/avatars/....png",
+  "date_joined": "2026-12-01T10:00:00Z",
+  "library_size": 12, "completed_count": 5,
+  "counts_by_type": {"book": 4, "movie": 3, "series": 0, "music": 2, "game": 3, "comic": 0},
+  "recent_activity": ["4 newest library entries, same shape as /api/library/"],
+  "recent_reviews": ["3 newest entries that have a review"]
+}
+```
+
+`avatar` is `null` when there is no photo. Entries are ordered by the date they were added.
 
 ## Music
 

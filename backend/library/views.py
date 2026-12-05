@@ -20,6 +20,7 @@ from .permissions import IsAuthorOrReadOnly
 from .serializers import (
     GenreSerializer,
     LibraryEntrySerializer,
+    ProfileSerializer,
     PublicUserSerializer,
     RecommendationSerializer,
     SentRecommendationSerializer,
@@ -136,6 +137,17 @@ class UserListView(generics.ListAPIView):
         if search := self.request.query_params.get("search"):
             queryset = queryset.filter(username__icontains=search)
         return queryset
+
+
+class UserProfileView(generics.RetrieveAPIView):
+    """Public profile of any user: photo, join date, library statistics and recent entries."""
+
+    serializer_class = ProfileSerializer
+    permission_classes = [IsAuthenticated]
+    lookup_field = "username"
+
+    def get_queryset(self):
+        return get_user_model().objects.filter(is_active=True)
 
 
 @extend_schema(parameters=ENTRY_FILTERS)

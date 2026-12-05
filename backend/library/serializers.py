@@ -1,5 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
+from django.db.models import Count
 from rest_framework import serializers
 
 from .models import Credit, Genre, LibraryEntry, MusicDetails, Recommendation, Tag, Track, Work
@@ -18,7 +19,7 @@ class PublicUserSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = get_user_model()
-        fields = ["id", "username"]
+        fields = ["id", "username", "avatar"]
 
 
 class CreditSerializer(serializers.ModelSerializer):
@@ -194,3 +195,46 @@ class SentRecommendationSerializer(RecommendationSerializer):
     class Meta(RecommendationSerializer.Meta):
         fields = ["id", "recipient", "work", "work_detail", "message", "created_at"]
         read_only_fields = ["created_at"]
+
+
+class ProfileSerializer(serializers.ModelSerializer):
+    """A user's public profile. Never add the email here."""
+
+    library_size = serializers.SerializerMethodField()
+    completed_count = serializers.SerializerMethodField()
+    counts_by_type = serializers.SerializerMethodField()
+    recent_activity = serializers.SerializerMethodField()
+    recent_reviews = serializers.SerializerMethodField()
+
+    class Meta:
+        model = get_user_model()
+        fields = [
+            "id", "username", "avatar", "date_joined", "library_size", "completed_count",
+            "counts_by_type", "recent_activity", "recent_reviews",
+        ]
+
+    def _entries(self, user):
+        return LibraryEntry.objects.filter(user=user)
+
+    def _recent(self, queryset, limit):
+        entries = queryset.select_related("work").prefetch_related("tags").order_by("-added_at", "-id")
+        return LibraryEntrySerializer(entries[:limit], many=True, context=self.context).data
+
+    def get_library_size(self, user) -> int:
+        return self._entries(user).count()
+
+    def get_completed_count(self, user) -> int:
+        return self._entries(user).filter(status=LibraryEntry.Status.COMPLETED).count()
+
+    def get_counts_by_type(self, user) -> dict:
+        rows = self._entries(user).order_by().values_list("work__media_type").annotate(n=Count("id"))
+        counts = dict(rows)
+        # Every type is present, so the frontend does not have to guess.
+        return {media_type: counts.get(media_type, 0) for media_type in Work.MediaType.values}
+
+    def get_recent_activity(self, user):
+        return self._recent(self._entries(user), 4)
+
+    def get_recent_reviews(self, user):
+        return self._recent(self._entries(user).exclude(review=""), 3)
+

@@ -1,9 +1,16 @@
+import io
+import shutil
+import tempfile
 from urllib.parse import parse_qs, urlparse
 
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.core.cache import cache
+from django.core.files.storage import default_storage
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings
 from django.urls import reverse
+from PIL import Image
 from rest_framework.test import APIClient, APITestCase
 
 User = get_user_model()
@@ -206,4 +213,79 @@ class AuthApiTests(APITestCase):
         self.assertEqual(weak.status_code, 400)
         self.assertIn("password", weak.data)
         self.assertEqual(self.confirm_reset(uid, token).status_code, 200)
+
+
+class ProfileApiTests(APITestCase):
+    def setUp(self):
+        media = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, media, ignore_errors=True)
+        override = override_settings(MEDIA_ROOT=media)
+        override.enable()
+        self.addCleanup(override.disable)
+        self.user = User.objects.create_user("alice", "alice@example.com", PASSWORD)
+        self.client.force_authenticate(self.user)
+        self.url = reverse("auth-me")
+
+    def image(self, name="me.png", image_format="PNG", padding=b""):
+        buffer = io.BytesIO()
+        Image.new("RGB", (10, 10)).save(buffer, image_format)
+        content_type = {"PNG": "image/png", "JPEG": "image/jpeg", "GIF": "image/gif"}[image_format]
+        return SimpleUploadedFile(name, buffer.getvalue() + padding, content_type)
+
+    def patch(self, **data):
+        return self.client.patch(self.url, data, format="multipart")
+
+    def avatar_name(self):
+        self.user.refresh_from_db()
+        return self.user.avatar.name
+
+    def test_avatar_upload(self):
+        response = self.patch(avatar=self.image("holiday photo.png"))
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("/media/avatars/", response.data["avatar"])
+        self.assertNotIn("holiday", response.data["avatar"])  # random file name
+        self.assertTrue(default_storage.exists(self.avatar_name()))
+        self.assertEqual(self.client.get(self.url).data["avatar"], response.data["avatar"])
+
+    def test_jpeg_is_accepted(self):
+        self.assertEqual(self.patch(avatar=self.image("me.jpg", "JPEG")).status_code, 200)
+
+    def test_bad_files_are_rejected(self):
+        gif = self.patch(avatar=self.image("me.gif", "GIF"))
+        fake = self.patch(avatar=SimpleUploadedFile("me.png", b"not an image", "image/png"))
+        big = self.patch(avatar=self.image(padding=b"0" * (2 * 1024 * 1024)))
+        for response in (gif, fake, big):
+            self.assertEqual(response.status_code, 400)
+            self.assertIn("avatar", response.data)
+        self.assertEqual(self.avatar_name(), "")
+
+    def test_replaced_and_removed_files_are_deleted(self):
+        self.patch(avatar=self.image())
+        first = self.avatar_name()
+        self.patch(avatar=self.image())
+        second = self.avatar_name()
+        self.assertNotEqual(first, second)
+        self.assertFalse(default_storage.exists(first))
+        self.assertTrue(default_storage.exists(second))
+
+        response = self.patch(remove_avatar="true")
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.data["avatar"])
+        self.assertFalse(default_storage.exists(second))
+
+    def test_country_can_change_without_touching_the_photo(self):
+        self.patch(avatar=self.image())
+        name = self.avatar_name()
+        response = self.patch(country="Polska")
+        self.assertEqual(response.data["country"], "Polska")
+        self.assertEqual(self.avatar_name(), name)
+
+    def test_name_and_email_cannot_be_changed(self):
+        self.patch(username="hacker", email="hacker@example.com", is_staff="true")
+        self.user.refresh_from_db()
+        self.assertEqual((self.user.username, self.user.email, self.user.is_staff), ("alice", "alice@example.com", False))
+
+    def test_guest_cannot_update(self):
+        self.client.force_authenticate(None)
+        self.assertEqual(self.patch(country="X").status_code, 403)
 
