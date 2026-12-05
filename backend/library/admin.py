@@ -12,13 +12,32 @@ class MusicDetailsAdmin(admin.ModelAdmin):
     inlines = [TrackInline]
 
 
+class CollectionEntryInline(admin.TabularInline):
+    model = models.CollectionEntry
+    extra = 1
+    raw_id_fields = ["work"]
+
+
+@admin.register(models.Collection)
+class CollectionAdmin(admin.ModelAdmin):
+    """A series (books of one cycle, the games, the TV show) with its works in order."""
+
+    list_display = ["name", "kind"]
+    search_fields = ["name"]
+    filter_horizontal = ["franchises"]
+    inlines = [CollectionEntryInline]
+
+
+@admin.register(models.Franchise)
+class FranchiseAdmin(admin.ModelAdmin):
+    search_fields = ["name"]
+
+
 admin.site.register([
     models.BookDetails,
-    models.Collection,
     models.CollectionEntry,
     models.Credit,
     models.Episode,
-    models.Franchise,
     models.GameDetails,
     models.Genre,
     models.LibraryEntry,

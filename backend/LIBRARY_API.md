@@ -9,6 +9,9 @@ Log in as described in `AUTH_API.md`. Interactive docs: `/api/docs/`.
 | POST | `/api/works/` | logged in | Add your own work, see "Your own works" |
 | PATCH, PUT, DELETE | `/api/works/{id}/` | author | Catalogue works are managed in Django admin |
 | GET | `/api/genres/` | everyone | All genres (not paginated) |
+| GET | `/api/franchises/` | everyone | Universes (`id`, `name`). Filter: `search` (name) |
+| GET | `/api/franchises/{id}/` | everyone | The whole tree, see "Franchises" |
+| GET | `/api/works/{id}/universe/` | everyone | The universes and series of one work, see "Franchises" |
 | GET, POST | `/api/library/` | logged in | Your library. Filters: `status`, `ownership`, `media_type`, `tag` (id), `list` (id), `work` (id) |
 | GET, PATCH, PUT, DELETE | `/api/library/{id}/` | owner | One of your entries |
 | GET | `/api/users/?search=` | logged in | Usernames and photos only |
@@ -109,6 +112,23 @@ shown under the title and found by `?search=`. A name that already exists in the
 The author can `PATCH` the work. Sending `creators` replaces them, leaving it out keeps them (and
 changing `media_type` changes their role). A user can add 200 works. Own works are not in the shared
 catalogue: list them with `?mine=true`.
+
+## Franchises
+
+A franchise (universe, for example "Wiedźmin") contains collections (series: the book cycle, the games,
+the TV show) and a collection contains works in order. They are managed in the Django admin (Collection
+has the works as an inline, with `position` such as `1`, `2`, `10`) and read only here. Only catalogue
+works are shown, never the works that users added themselves.
+
+To try it locally without real data run `python manage.py seed_demo` (DEBUG only, safe to repeat): it adds
+a few works, genres and the "Wiedźmin" franchise.
+
+`GET /api/franchises/{id}/` returns `{id, name, collections: [{id, name, kind, entries: [{position, work}]}]}`
+where `work` is the short form of a work. Entries are in natural order (`2` before `10`, text last).
+
+`GET /api/works/{id}/universe/` returns `{franchises: [...], collections: [...]}` for the work page:
+`franchises` have the whole tree (also the series that do not contain this work), `collections` are the
+series of this work that are not a part of any franchise. Both are empty for a work without a series.
 
 ## Reviews
 

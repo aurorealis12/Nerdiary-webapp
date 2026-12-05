@@ -1,5 +1,5 @@
 from django.contrib.auth import get_user_model
-from django.db.models import Count, Exists, OuterRef, Q
+from django.db.models import Count, Exists, OuterRef, Prefetch, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import (
@@ -16,9 +16,12 @@ from rest_framework.permissions import AllowAny, IsAuthenticated, IsAuthenticate
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Genre, LibraryEntry, Recommendation, ReviewLike, Tag, UserList, Work
+from .models import Collection, CollectionEntry, Franchise, Genre, LibraryEntry, Recommendation, ReviewLike, Tag, UserList, Work
 from .permissions import IsAuthorOrReadOnly
 from .serializers import (
+    CollectionSerializer,
+    FranchiseSerializer,
+    FranchiseSummarySerializer,
     GenreSerializer,
     LibraryEntrySerializer,
     ProfileSerializer,
@@ -34,6 +37,19 @@ from .serializers import (
 
 class DefaultPagination(PageNumberPagination):
     page_size = 20
+
+
+def collections_with_works():
+    """Collections with their works. Only catalogue works: users' own works stay private."""
+    entries = CollectionEntry.objects.filter(work__created_by__isnull=True).select_related("work")
+    entries = entries.prefetch_related("work__credits__person")
+    return Collection.objects.prefetch_related(Prefetch("entries", queryset=entries)).order_by("name", "id")
+
+
+def franchises_with_works():
+    return Franchise.objects.prefetch_related(
+        Prefetch("collections", queryset=collections_with_works())
+    ).order_by("name", "id")
 
 
 def reviewed_entries():
@@ -136,6 +152,30 @@ class WorkViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         # Taken from the session, so API users cannot add works to the catalogue.
         serializer.save(created_by=self.request.user)
+
+    @extend_schema(
+        responses=inline_serializer(
+            "WorkUniverse",
+            {
+                "franchises": FranchiseSerializer(many=True),
+                "collections": CollectionSerializer(many=True),
+            },
+        )
+    )
+    @action(detail=True, url_path="universe", url_name="universe", permission_classes=[AllowAny])
+    def universe(self, request, pk=None):
+        """The universes and series that the work belongs to, with all of their works."""
+        work = self.get_object()
+        if work.created_by_id is not None:
+            return Response({"franchises": [], "collections": []})
+        context = self.get_serializer_context()
+        franchises = franchises_with_works().filter(collections__works=work).distinct()
+        # Series that are not a part of any franchise.
+        alone = collections_with_works().filter(works=work, franchises__isnull=True).distinct()
+        return Response({
+            "franchises": FranchiseSerializer(franchises, many=True, context=context).data,
+            "collections": CollectionSerializer(alone, many=True, context=context).data,
+        })
 
     @extend_schema(
         parameters=[OpenApiParameter("ordering", str, description="`popular` (default) or `new`")],
@@ -387,3 +427,22 @@ class ReviewLikeView(APIView):
         entry = self.get_entry(request, pk)
         ReviewLike.objects.filter(entry=entry, user=request.user).delete()
         return self.answer(entry, False)
+
+
+@extend_schema_view(list=extend_schema(parameters=[OpenApiParameter("search", str)]))
+class FranchiseViewSet(viewsets.ReadOnlyModelViewSet):
+    """Universes such as "Wiedźmin". The list is for the search, the detail has the whole tree."""
+
+    permission_classes = [AllowAny]
+    pagination_class = DefaultPagination
+
+    def get_queryset(self):
+        if self.action == "retrieve":
+            return franchises_with_works()
+        queryset = Franchise.objects.order_by("name", "id")
+        for term in self.request.query_params.get("search", "").split()[:5]:
+            queryset = queryset.filter(name__icontains=term)
+        return queryset
+
+    def get_serializer_class(self):
+        return FranchiseSerializer if self.action == "retrieve" else FranchiseSummarySerializer

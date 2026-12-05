@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Plus, Search } from 'lucide-react'
+import { Layers, Plus, Search } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { worksApi, workCreators, releaseYear, type Work } from '@/api/works'
 import { useAuth } from '@/contexts/AuthContext'
@@ -14,15 +14,22 @@ interface Result {
   own: boolean
 }
 
-interface SearchBoxProps {
-  onSelectMedia: (id: number) => void
+interface FranchiseResult {
+  id: number
+  name: string
 }
 
-export const SearchBox = ({ onSelectMedia }: SearchBoxProps) => {
+interface SearchBoxProps {
+  onSelectMedia: (id: number) => void
+  onSelectFranchise: (id: number) => void
+}
+
+export const SearchBox = ({ onSelectMedia, onSelectFranchise }: SearchBoxProps) => {
   const { user } = useAuth()
   const container = useRef<HTMLDivElement>(null)
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<Result[]>([])
+  const [franchises, setFranchises] = useState<FranchiseResult[]>([])
   const [isLoading, setIsLoading] = useState(false)
   const [failed, setFailed] = useState(false)
   const [open, setOpen] = useState(false)
@@ -40,9 +47,12 @@ export const SearchBox = ({ onSelectMedia }: SearchBoxProps) => {
       Promise.all([
         worksApi.getAll({ search: term }),
         user ? worksApi.getMine(term).catch(() => [] as Work[]) : Promise.resolve([] as Work[]),
+        // Franchises are an addition to the results, so a failure here is not an error.
+        worksApi.searchFranchises(term).catch(() => [] as FranchiseResult[]),
       ])
-        .then(([catalogue, mine]) => {
+        .then(([catalogue, mine, foundFranchises]) => {
           if (cancelled) return
+          setFranchises(foundFranchises.slice(0, 3))
           setResults(
             [
               ...mine.map((work) => ({ work, own: true })),
@@ -77,7 +87,16 @@ export const SearchBox = ({ onSelectMedia }: SearchBoxProps) => {
     setOpen(false)
     setQuery('')
     setResults([])
+    setFranchises([])
     onSelectMedia(id)
+  }
+
+  const chooseFranchise = (id: number) => {
+    setOpen(false)
+    setQuery('')
+    setResults([])
+    setFranchises([])
+    onSelectFranchise(id)
   }
 
   return (
@@ -103,10 +122,27 @@ export const SearchBox = ({ onSelectMedia }: SearchBoxProps) => {
             <p className="p-3 text-sm text-destructive">Nie udało się wyszukać. Spróbuj ponownie.</p>
           ) : isLoading && results.length === 0 ? (
             <p className="p-3 text-sm text-[#7D6149]">Szukam...</p>
-          ) : results.length === 0 ? (
+          ) : results.length === 0 && franchises.length === 0 ? (
             <p className="p-3 text-sm text-[#7D6149]">Nic nie znaleziono dla „{term}”.</p>
           ) : (
             <ul className="max-h-96 divide-y divide-[#E8DEC8] overflow-y-auto">
+              {franchises.map((franchise) => (
+                <li key={`franchise-${franchise.id}`}>
+                  <button
+                    type="button"
+                    onClick={() => chooseFranchise(franchise.id)}
+                    className="flex w-full cursor-pointer items-center gap-3 px-3 py-2 text-left hover:bg-[#F3ECE1]"
+                  >
+                    <span className="flex h-12 w-8 shrink-0 items-center justify-center rounded border border-[#CBB9A3] bg-[#E8DEC8] text-[#6B4423]">
+                      <Layers className="h-4 w-4" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-bold text-[#3B2A1E]">{franchise.name}</span>
+                      <span className="block text-xs text-[#7D6149]">Uniwersum</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
               {results.map(({ work, own }) => {
                 const details = [workCreators(work).join(', '), releaseYear(work)].filter(Boolean).join(' · ')
                 return (

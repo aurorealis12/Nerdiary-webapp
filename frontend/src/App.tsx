@@ -8,6 +8,7 @@ import { MediaPage } from '@/components/media/MediaPage'
 import { ResetPasswordPage } from '@/components/layout/ResetPasswordPage'
 import { ProfilePage } from '@/components/profile/ProfilePage'
 import { LibraryPage } from '@/components/library/LibraryPage'
+import { FranchisePage } from '@/components/franchise/FranchisePage'
 
 // The reset link from the email opens /reset-hasla?uid=...&token=...
 const getResetParams = () => {
@@ -21,6 +22,7 @@ const AppContent = () => {
   const [selectedMediaId, setSelectedMediaId] = useState<number | null>(null)
   const [profileUsername, setProfileUsername] = useState<string | null>(null)
   const [libraryOpen, setLibraryOpen] = useState(false)
+  const [franchiseId, setFranchiseId] = useState<number | null>(null)
   const [resetParams, setResetParams] = useState(getResetParams)
 
   // Profiles are for logged-in users only.
@@ -39,18 +41,25 @@ const AppContent = () => {
           setSelectedMediaId(null)
           setProfileUsername(null)
           setLibraryOpen(false)
+          setFranchiseId(null)
         }}
         onProfileClick={() => {
           setSelectedMediaId(null)
           setLibraryOpen(false)
+          setFranchiseId(null)
           setProfileUsername(user?.username ?? null)
         }}
         onLibraryClick={() => {
           setSelectedMediaId(null)
           setProfileUsername(null)
+          setFranchiseId(null)
           setLibraryOpen(true)
         }}
         onSelectMedia={(id) => setSelectedMediaId(id)}
+        onSelectFranchise={(id) => {
+          setSelectedMediaId(null)
+          setFranchiseId(id)
+        }}
       />
 
       <main className="flex-1 overflow-y-auto pt-6">
@@ -65,6 +74,16 @@ const AppContent = () => {
             <MediaPage
               mediaId={selectedMediaId}
               onBack={() => setSelectedMediaId(null)}
+              onSelectMedia={(id) => setSelectedMediaId(id)}
+              onOpenFranchise={(id) => {
+                setSelectedMediaId(null)
+                setFranchiseId(id)
+              }}
+            />
+          ) : franchiseId !== null ? (
+            <FranchisePage
+              franchiseId={franchiseId}
+              onBack={() => setFranchiseId(null)}
               onSelectMedia={(id) => setSelectedMediaId(id)}
             />
           ) : shownLibrary ? (
