@@ -4,16 +4,18 @@ Log in as described in `AUTH_API.md`. Interactive docs: `/api/docs/`.
 
 | Method | URL | Who | Description |
 |---|---|---|---|
-| GET | `/api/works/` | everyone | Catalogue. Filters: `search`, `media_type`, `genre` (id), `mine=true` |
+| GET | `/api/works/` | everyone | Catalogue. Filters: `search` (title and creators), `media_type`, `genre` (id), `mine=true` |
 | GET | `/api/works/{id}/` | everyone | Guests can open catalogue works only |
 | POST | `/api/works/` | logged in | Add your own work |
 | PATCH, PUT, DELETE | `/api/works/{id}/` | author | Catalogue works are managed in Django admin |
 | GET | `/api/genres/` | everyone | All genres (not paginated) |
-| GET, POST | `/api/library/` | logged in | Your library. Filters: `status`, `media_type`, `tag` |
+| GET, POST | `/api/library/` | logged in | Your library. Filters: `status`, `ownership`, `media_type`, `tag` (id), `list` (id) |
 | GET, PATCH, PUT, DELETE | `/api/library/{id}/` | owner | One of your entries |
 | GET | `/api/users/?search=` | logged in | Usernames and photos only |
 | GET | `/api/users/{username}/` | logged in | Public profile, see below |
-| GET | `/api/users/{username}/library/` | logged in | Read-only. Filters: `status`, `media_type`, `tag` |
+| GET | `/api/users/{username}/library/` | logged in | Read-only. Same filters as your library |
+| GET, POST | `/api/lists/` | logged in | Your lists, with `entry_count` (not paginated) |
+| GET, PATCH, PUT, DELETE | `/api/lists/{id}/` | owner | One of your lists. Deleting it keeps the entries |
 | GET, POST | `/api/tags/` | logged in | Your tags (not paginated) |
 | GET, PATCH, PUT, DELETE | `/api/tags/{id}/` | owner | One of your tags |
 | GET | `/api/recommendations/` | logged in | Your inbox. Filter: `unread=true` |
@@ -30,6 +32,7 @@ Lists have 20 items per page: `{"count", "next", "previous", "results"}`. Use `?
 
 - `media_type`: `book`, `movie`, `series`, `music`, `game`, `comic`
 - `status`: `planned`, `in_progress`, `completed`, `dropped`
+- `ownership`: `owned`, `borrowed`, `wishlist`, `subscription` or `""` (not set). It is separate from `status`
 - `rating`: 1-5 or `null`
 - `progress`: 0-100, default 0
 - `cover`: image URL or `null`. Show a placeholder for `null`.
@@ -78,6 +81,22 @@ A library entry needs `work` (id). Its work cannot be changed later. Another use
 work cannot be added, and a work can be in your library only once.
 
 Deleting your own work also deletes your library entry for it.
+
+## Lists
+
+Lists are the sections of the library ("Ulubione", "2023 era"). They are separate from the
+automatic ones (the four `status` values and the `ownership` values), which need no list.
+
+An entry has `lists` (ids, only your own can be assigned) and read-only `list_names`. Send
+`lists` in `POST` or `PATCH /api/library/{id}/` to move the entry between lists. List names are
+unique per user ignoring case, at most 50 characters, and a user can have 50 lists. Other users
+can see the list names of your entries in your library, like tag names.
+
+## Search
+
+`?search=` on `/api/works/` takes several words. Every word must match the title, the original
+title or the first or last name of someone credited on the work, in any order
+(`Phil Lord`, `hail lord`).
 
 ## Tags and recommendations
 

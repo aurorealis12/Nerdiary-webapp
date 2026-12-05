@@ -29,5 +29,6 @@ admin.site.register([
     models.Season,
     models.SeriesDetails,
     models.Tag,
+    models.UserList,
     models.Work,
 ])

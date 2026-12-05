@@ -209,6 +209,22 @@ class Tag(models.Model):
         return self.name
 
 
+class UserList(models.Model):
+    """A section of a user's library, such as "Favourites" or "2023". An entry can be in several."""
+
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="lists")
+    name = models.CharField(max_length=50)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["owner", "name"], name="unique_list_per_owner"),
+        ]
+
+    def __str__(self):
+        return self.name
+
+
 class LibraryEntry(models.Model):
     class Status(models.TextChoices):
         PLANNED = "planned", "Planned"
@@ -216,9 +232,17 @@ class LibraryEntry(models.Model):
         COMPLETED = "completed", "Completed"
         DROPPED = "dropped", "Dropped"
 
+    class Ownership(models.TextChoices):
+        OWNED = "owned", "Owned"
+        BORROWED = "borrowed", "Borrowed"
+        WISHLIST = "wishlist", "Wishlist"
+        SUBSCRIPTION = "subscription", "Subscription"
+
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="library_entries")
     work = models.ForeignKey(Work, on_delete=models.CASCADE, related_name="library_entries")
     status = models.CharField(max_length=15, choices=Status, default=Status.PLANNED)
+    # Separate from the progress status. Empty when the user did not say.
+    ownership = models.CharField(max_length=12, choices=Ownership, blank=True)
     rating = models.PositiveSmallIntegerField(
         null=True, blank=True, validators=[MinValueValidator(1), MaxValueValidator(5)]
     )
@@ -227,6 +251,8 @@ class LibraryEntry(models.Model):
     review = models.TextField(blank=True)
     # The API must only allow tags owned by the entry's user.
     tags = models.ManyToManyField(Tag, blank=True, related_name="library_entries")
+    # Same rule: only lists owned by the entry's user.
+    lists = models.ManyToManyField(UserList, blank=True, related_name="entries")
     added_at = models.DateTimeField(auto_now_add=True)
     started_on = models.DateField(null=True, blank=True)
     finished_on = models.DateField(null=True, blank=True)

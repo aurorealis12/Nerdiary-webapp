@@ -9,7 +9,18 @@ from django.urls import reverse
 from PIL import Image
 from rest_framework.test import APITestCase
 
-from .models import Genre, LibraryEntry, MusicDetails, Recommendation, Tag, Track, Work
+from .models import (
+    Credit,
+    Genre,
+    LibraryEntry,
+    MusicDetails,
+    Person,
+    Recommendation,
+    Tag,
+    Track,
+    UserList,
+    Work,
+)
 
 User = get_user_model()
 
@@ -409,4 +420,153 @@ class UserProfileApiTests(BaseTests):
         data = self.client.get(self.url("alice")).data
         self.assertEqual((data["library_size"], data["recent_activity"], data["recent_reviews"]), (0, [], []))
         self.assertEqual(sum(data["counts_by_type"].values()), 0)
+
+
+class UserListApiTests(BaseTests):
+    def setUp(self):
+        super().setUp()
+        self.login()
+        self.url = reverse("userlist-list")
+
+    def detail(self, user_list):
+        return reverse("userlist-detail", args=[user_list.id])
+
+    def create_list(self, name, owner=None):
+        return UserList.objects.create(owner=owner or self.alice, name=name)
+
+    def entry(self, **data):
+        return self.client.post(reverse("library-entry-list"), {"work": self.catalogue.id, **data}, format="json")
+
+    def test_guest_has_no_access(self):
+        self.client.force_authenticate(None)
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.assertEqual(self.client.post(self.url, {"name": "X"}, format="json").status_code, 403)
+
+    def test_create_rename_and_delete(self):
+        response = self.client.post(self.url, {"name": "  Ulubione  "}, format="json")
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual((response.data["name"], response.data["entry_count"]), ("Ulubione", 0))
+        user_list = UserList.objects.get()
+        self.assertEqual(user_list.owner, self.alice)
+        renamed = self.client.patch(self.detail(user_list), {"name": "2023 era"}, format="json")
+        self.assertEqual(renamed.data["name"], "2023 era")
+        self.assertEqual(self.client.delete(self.detail(user_list)).status_code, 204)
+        self.assertEqual(UserList.objects.count(), 0)
+
+    def test_names_are_unique_per_user_ignoring_case(self):
+        self.create_list("Ulubione")
+        self.assertEqual(self.client.post(self.url, {"name": "ulubione"}, format="json").status_code, 400)
+        self.create_list("Ulubione", owner=self.bob)  # another user may use the same name
+        self.assertEqual(UserList.objects.filter(name="Ulubione").count(), 2)
+        other = self.create_list("Inne")
+        same = self.client.patch(self.detail(other), {"name": "INNE"}, format="json")
+        self.assertEqual(same.status_code, 200)  # keeping its own name is fine
+
+    def test_number_of_lists_is_limited(self):
+        for number in range(50):
+            self.create_list(f"Lista {number}")
+        self.assertEqual(self.client.post(self.url, {"name": "Za dużo"}, format="json").status_code, 400)
+
+    def test_only_own_lists_are_visible_and_editable(self):
+        mine = self.create_list("Moja")
+        theirs = self.create_list("Cudza", owner=self.bob)
+        names = [item["name"] for item in self.client.get(self.url).data]
+        self.assertEqual(names, ["Moja"])
+        self.assertEqual(self.client.patch(self.detail(theirs), {"name": "X"}, format="json").status_code, 404)
+        self.assertEqual(self.client.delete(self.detail(theirs)).status_code, 404)
+        self.assertTrue(UserList.objects.filter(pk=mine.pk).exists())
+
+    def test_entry_can_be_put_on_lists(self):
+        first, second = self.create_list("A"), self.create_list("B")
+        response = self.entry(lists=[first.id, second.id])
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(sorted(response.data["list_names"]), ["A", "B"])
+        counts = {item["name"]: item["entry_count"] for item in self.client.get(self.url).data}
+        self.assertEqual(counts, {"A": 1, "B": 1})
+        entry_id = response.data["id"]
+        patched = self.client.patch(reverse("library-entry-detail", args=[entry_id]), {"lists": [second.id]}, format="json")
+        self.assertEqual(patched.data["list_names"], ["B"])
+
+    def test_cannot_use_someone_elses_list(self):
+        theirs = self.create_list("Cudza", owner=self.bob)
+        response = self.entry(lists=[theirs.id])
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("lists", response.data)
+
+    def test_deleting_a_list_keeps_the_entries(self):
+        user_list = self.create_list("A")
+        self.entry(lists=[user_list.id])
+        self.client.delete(self.detail(user_list))
+        self.assertEqual(LibraryEntry.objects.filter(user=self.alice).count(), 1)
+
+    def test_library_filter_by_list(self):
+        user_list = self.create_list("A")
+        other_work = Work.objects.create(title="Other", media_type="movie")
+        self.entry(lists=[user_list.id])
+        self.client.post(reverse("library-entry-list"), {"work": other_work.id}, format="json")
+        listed = self.client.get(reverse("library-entry-list"), {"list": user_list.id})
+        self.assertEqual([e["work_detail"]["title"] for e in listed.data["results"]], ["Dune"])
+        self.assertEqual(self.client.get(reverse("library-entry-list"), {"list": "abc"}).status_code, 400)
+
+
+class OwnershipApiTests(BaseTests):
+    def setUp(self):
+        super().setUp()
+        self.login()
+        self.url = reverse("library-entry-list")
+
+    def test_ownership_is_optional_and_can_be_set(self):
+        created = self.client.post(self.url, {"work": self.catalogue.id}, format="json")
+        self.assertEqual(created.data["ownership"], "")
+        detail = reverse("library-entry-detail", args=[created.data["id"]])
+        for value in ("owned", "borrowed", "wishlist", "subscription", ""):
+            response = self.client.patch(detail, {"ownership": value}, format="json")
+            self.assertEqual((response.status_code, response.data["ownership"]), (200, value))
+
+    def test_invalid_ownership_is_rejected(self):
+        response = self.client.post(self.url, {"work": self.catalogue.id, "ownership": "stolen"}, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("ownership", response.data)
+
+    def test_filter_by_ownership_and_status_together(self):
+        wish = Work.objects.create(title="Wish", media_type="game")
+        done = Work.objects.create(title="Done", media_type="game")
+        self.client.post(self.url, {"work": wish.id, "ownership": "wishlist"}, format="json")
+        self.client.post(self.url, {"work": done.id, "ownership": "wishlist", "status": "completed"}, format="json")
+        self.client.post(self.url, {"work": self.catalogue.id, "ownership": "owned"}, format="json")
+        titles = lambda params: sorted(e["work_detail"]["title"] for e in self.client.get(self.url, params).data["results"])
+        self.assertEqual(titles({"ownership": "wishlist"}), ["Done", "Wish"])
+        self.assertEqual(titles({"ownership": "wishlist", "status": "completed"}), ["Done"])
+        self.assertEqual(titles({"ownership": "owned"}), ["Dune"])
+
+
+class WorkSearchTests(BaseTests):
+    def setUp(self):
+        super().setUp()
+        self.url = reverse("work-list")
+        self.film = Work.objects.create(title="Project Hail Mary", media_type="movie")
+        directors = [Person.objects.create(first_name="Phil", last_name="Lord"),
+                     Person.objects.create(first_name="Christopher", last_name="Miller")]
+        for person in directors:
+            Credit.objects.create(work=self.film, person=person, role="director")
+        # The same person with a second role must not duplicate the result.
+        Credit.objects.create(work=self.film, person=directors[0], role="author")
+
+    def found(self, search):
+        return sorted(item["title"] for item in self.client.get(self.url, {"search": search}).data["results"])
+
+    def test_finds_works_by_creator_name(self):
+        self.assertEqual(self.found("Lord"), ["Project Hail Mary"])
+        self.assertEqual(self.found("christopher"), ["Project Hail Mary"])
+
+    def test_words_can_match_the_name_in_any_order(self):
+        self.assertEqual(self.found("Phil Lord"), ["Project Hail Mary"])
+        self.assertEqual(self.found("Lord Phil"), ["Project Hail Mary"])
+        self.assertEqual(self.found("hail lord"), ["Project Hail Mary"])  # title word + creator word
+
+    def test_every_word_must_match(self):
+        self.assertEqual(self.found("Phil Herbert"), [])
+
+    def test_title_search_still_works(self):
+        self.assertEqual(self.found("dune"), ["Dune"])
 

@@ -3,7 +3,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Count
 from rest_framework import serializers
 
-from .models import Credit, Genre, LibraryEntry, MusicDetails, Recommendation, Tag, Track, Work
+from .models import Credit, Genre, LibraryEntry, MusicDetails, Recommendation, Tag, Track, UserList, Work
 
 MAX_COVER_SIZE = 5 * 1024 * 1024
 
@@ -105,16 +105,54 @@ class OwnTagField(serializers.PrimaryKeyRelatedField):
         return Tag.objects.filter(owner_id=request.user.id if request else None)
 
 
+MAX_LISTS_PER_USER = 50
+
+
+class UserListSerializer(serializers.ModelSerializer):
+    entry_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = UserList
+        fields = ["id", "name", "entry_count"]
+        # The owner is not a request field, so uniqueness is checked in validate_name().
+        validators = []
+
+    def get_entry_count(self, obj) -> int:
+        count = getattr(obj, "entry_count", None)  # annotated in the list view
+        return count if count is not None else obj.entries.count()
+
+    def validate_name(self, value):
+        user = self.context["request"].user
+        lists = UserList.objects.filter(owner=user, name__iexact=value)
+        if self.instance:
+            lists = lists.exclude(pk=self.instance.pk)
+        if lists.exists():
+            raise serializers.ValidationError("Masz już listę o tej nazwie.")
+        if not self.instance and UserList.objects.filter(owner=user).count() >= MAX_LISTS_PER_USER:
+            raise serializers.ValidationError(f"Możesz mieć najwyżej {MAX_LISTS_PER_USER} list.")
+        return value
+
+
+class OwnListField(serializers.PrimaryKeyRelatedField):
+    """Accepts only lists owned by the logged-in user."""
+
+    def get_queryset(self):
+        request = self.context.get("request")
+        return UserList.objects.filter(owner_id=request.user.id if request else None)
+
+
 class LibraryEntrySerializer(serializers.ModelSerializer):
     work_detail = WorkSummarySerializer(source="work", read_only=True)
     tags = OwnTagField(many=True, required=False)
     tag_names = serializers.StringRelatedField(source="tags", many=True, read_only=True)
+    lists = OwnListField(many=True, required=False)
+    list_names = serializers.StringRelatedField(source="lists", many=True, read_only=True)
 
     class Meta:
         model = LibraryEntry
         fields = [
-            "id", "work", "work_detail", "status", "rating", "progress", "review",
-            "added_at", "started_on", "finished_on", "tags", "tag_names",
+            "id", "work", "work_detail", "status", "ownership", "rating", "progress", "review",
+            "added_at", "started_on", "finished_on", "tags", "tag_names", "lists", "list_names",
         ]
         # The user is not a request field, so uniqueness is checked in validate_work().
         validators = []
@@ -217,7 +255,9 @@ class ProfileSerializer(serializers.ModelSerializer):
         return LibraryEntry.objects.filter(user=user)
 
     def _recent(self, queryset, limit):
-        entries = queryset.select_related("work").prefetch_related("tags").order_by("-added_at", "-id")
+        entries = (
+            queryset.select_related("work").prefetch_related("tags", "lists").order_by("-added_at", "-id")
+        )
         return LibraryEntrySerializer(entries[:limit], many=True, context=self.context).data
 
     def get_library_size(self, user) -> int:

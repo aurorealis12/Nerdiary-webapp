@@ -1,5 +1,5 @@
 from django.contrib.auth import get_user_model
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import (
@@ -15,7 +15,7 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny, IsAuthenticated, IsAuthenticatedOrReadOnly
 from rest_framework.response import Response
 
-from .models import Genre, LibraryEntry, Recommendation, Tag, Work
+from .models import Genre, LibraryEntry, Recommendation, Tag, UserList, Work
 from .permissions import IsAuthorOrReadOnly
 from .serializers import (
     GenreSerializer,
@@ -25,6 +25,7 @@ from .serializers import (
     RecommendationSerializer,
     SentRecommendationSerializer,
     TagSerializer,
+    UserListSerializer,
     WorkSerializer,
 )
 
@@ -40,15 +41,25 @@ def filter_entries(queryset, params):
         if not tag.isdecimal():
             raise ValidationError({"tag": "Oczekiwano identyfikatora tagu."})
         queryset = queryset.filter(tags__id=tag)
+    if list_id := params.get("list"):
+        if not list_id.isdecimal():
+            raise ValidationError({"list": "Oczekiwano identyfikatora listy."})
+        queryset = queryset.filter(lists__id=list_id)
+    if ownership := params.get("ownership"):
+        queryset = queryset.filter(ownership=ownership)
     if media_type := params.get("media_type"):
         queryset = queryset.filter(work__media_type=media_type)
-    return queryset.select_related("work").prefetch_related("tags").order_by("-added_at", "-id")
+    return (
+        queryset.select_related("work").prefetch_related("tags", "lists").order_by("-added_at", "-id")
+    )
 
 
 ENTRY_FILTERS = [
     OpenApiParameter("status", str),
     OpenApiParameter("media_type", str),
     OpenApiParameter("tag", int),
+    OpenApiParameter("list", int),
+    OpenApiParameter("ownership", str),
 ]
 
 
@@ -87,7 +98,15 @@ class WorkViewSet(viewsets.ModelViewSet):
         else:
             queryset = queryset.filter(created_by__isnull=True)
         if search := params.get("search"):
-            queryset = queryset.filter(Q(title__icontains=search) | Q(original_title__icontains=search))
+            # Every word must match the title or the name of someone credited on the work.
+            for term in search.split()[:5]:
+                queryset = queryset.filter(
+                    Q(title__icontains=term)
+                    | Q(original_title__icontains=term)
+                    | Q(credits__person__first_name__icontains=term)
+                    | Q(credits__person__last_name__icontains=term)
+                )
+            queryset = queryset.distinct()
         if media_type := params.get("media_type"):
             queryset = queryset.filter(media_type=media_type)
         if genre := params.get("genre"):
@@ -166,6 +185,25 @@ class UserLibraryView(generics.ListAPIView):
         )
         queryset = LibraryEntry.objects.filter(user=owner)
         return filter_entries(queryset, self.request.query_params)
+
+
+class UserListViewSet(viewsets.ModelViewSet):
+    """The logged-in user's own lists (sections of the library)."""
+
+    serializer_class = UserListSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return UserList.objects.none()
+        return (
+            UserList.objects.filter(owner=self.request.user)
+            .annotate(entry_count=Count("entries"))
+            .order_by("name", "id")
+        )
+
+    def perform_create(self, serializer):
+        serializer.save(owner=self.request.user)
 
 
 class TagViewSet(viewsets.ModelViewSet):
