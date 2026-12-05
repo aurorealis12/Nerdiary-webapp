@@ -2,7 +2,7 @@ from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from rest_framework import serializers
 
-from .models import Credit, Genre, LibraryEntry, Recommendation, Tag, Work
+from .models import Credit, Genre, LibraryEntry, MusicDetails, Recommendation, Tag, Track, Work
 
 MAX_COVER_SIZE = 5 * 1024 * 1024
 
@@ -29,17 +29,43 @@ class CreditSerializer(serializers.ModelSerializer):
         fields = ["name", "role"]
 
 
+class TrackSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Track
+        fields = ["number", "title", "duration_seconds"]
+
+
+class MusicDetailsSerializer(serializers.ModelSerializer):
+    tracks = TrackSerializer(many=True, read_only=True)
+    track_count = serializers.SerializerMethodField()
+    duration_seconds = serializers.SerializerMethodField()
+
+    class Meta:
+        model = MusicDetails
+        fields = ["kind", "label", "track_count", "duration_seconds", "tracks"]
+
+    def get_track_count(self, obj):
+        return len(obj.tracks.all())  # uses the prefetched tracks
+
+    def get_duration_seconds(self, obj):
+        # Total of the tracks that have a length; null when none has.
+        lengths = [track.duration_seconds for track in obj.tracks.all() if track.duration_seconds]
+        return sum(lengths) if lengths else None
+
+
 class WorkSerializer(serializers.ModelSerializer):
     created_by = serializers.SlugRelatedField(slug_field="username", read_only=True)
     genres = serializers.PrimaryKeyRelatedField(many=True, required=False, queryset=Genre.objects.all())
     genre_names = serializers.StringRelatedField(source="genres", many=True, read_only=True)
     credits = CreditSerializer(many=True, read_only=True)
+    # Only for music; null for other works. Added in the admin for now.
+    music = MusicDetailsSerializer(read_only=True)
 
     class Meta:
         model = Work
         fields = [
             "id", "title", "original_title", "media_type", "release_date", "description",
-            "tagline", "cover", "genres", "genre_names", "credits", "created_by",
+            "tagline", "cover", "genres", "genre_names", "credits", "music", "created_by",
         ]
 
     def validate_cover(self, value):

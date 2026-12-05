@@ -96,6 +96,45 @@ class GameDetails(models.Model):
     platforms = models.ManyToManyField(Platform, blank=True, related_name="games")
 
 
+class MusicDetails(models.Model):
+    """An album, EP or single. The artists are Credit rows with the artist role."""
+
+    class Kind(models.TextChoices):
+        ALBUM = "album", "Album"
+        EP = "ep", "EP"
+        SINGLE = "single", "Single"
+        COMPILATION = "compilation", "Compilation"
+        SOUNDTRACK = "soundtrack", "Soundtrack"
+        LIVE = "live", "Live album"
+
+    work = models.OneToOneField(Work, on_delete=models.CASCADE, primary_key=True, related_name="music")
+    kind = models.CharField(max_length=12, choices=Kind, default=Kind.ALBUM)
+    label = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        verbose_name_plural = "music details"
+
+    def __str__(self):
+        return f"{self.work} ({self.get_kind_display()})"
+
+
+class Track(models.Model):
+    music = models.ForeignKey(MusicDetails, on_delete=models.CASCADE, related_name="tracks")
+    # A double album continues the numbering (1-20), so one number per track is enough.
+    number = models.PositiveIntegerField()
+    title = models.CharField(max_length=255)
+    duration_seconds = models.PositiveIntegerField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["number"]
+        constraints = [
+            models.UniqueConstraint(fields=["music", "number"], name="unique_track_number"),
+        ]
+
+    def __str__(self):
+        return f"{self.number}. {self.title}"
+
+
 class SeriesDetails(models.Model):
     work = models.OneToOneField(Work, on_delete=models.CASCADE, primary_key=True, related_name="series")
     season_count = models.PositiveIntegerField(null=True, blank=True)

@@ -69,8 +69,8 @@ class WorkViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         user = self.request.user
         queryset = (
-            Work.objects.select_related("created_by")
-            .prefetch_related("genres", "credits__person")
+            Work.objects.select_related("created_by", "music")
+            .prefetch_related("genres", "credits__person", "music__tracks")
             .order_by("title", "id")
         )
         # Guests only see the catalogue.
