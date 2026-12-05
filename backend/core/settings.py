@@ -117,7 +117,7 @@ AUTH_PASSWORD_VALIDATORS = [
 # Internationalization
 # https://docs.djangoproject.com/en/6.1/topics/i18n/
 
-LANGUAGE_CODE = 'en-us'
+LANGUAGE_CODE = 'pl'
 
 TIME_ZONE = 'UTC'
 
@@ -139,17 +139,40 @@ MEDIA_ROOT = BASE_DIR / 'media'
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
-MAILERS = {
-    'default': {
-        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
-    },
-}
+_smtp_host = config('EMAIL_HOST', default='')
+if _smtp_host:
+    MAILERS = {
+        'default': {
+            'BACKEND': 'django.core.mail.backends.smtp.EmailBackend',
+            'OPTIONS': {
+                'host': _smtp_host,
+                'port': config('EMAIL_PORT', default=587, cast=int),
+                'username': config('EMAIL_HOST_USER', default=''),
+                'password': config('EMAIL_HOST_PASSWORD', default=''),
+                'use_tls': config('EMAIL_USE_TLS', default=True, cast=bool),
+            },
+        },
+    }
+else:
+    MAILERS = {
+        'default': {
+            'BACKEND': 'django.core.mail.backends.console.EmailBackend',
+        },
+    }
 
 CORS_ALLOWED_ORIGINS = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
     "http://127.0.0.1:3000",
 ]
+
+# Password reset emails. Without EMAIL_HOST in .env the email is printed in the runserver
+# terminal. (Names starting with EMAIL_ must not be module-level settings: Django 6.1 rejects
+# the old EMAIL_* settings next to MAILERS.)
+DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default='Nerdiary <no-reply@nerdiary.local>')
+# Base address of the frontend, used in the reset link.
+FRONTEND_URL = config('FRONTEND_URL', default='http://localhost:5173')
+PASSWORD_RESET_TIMEOUT = 60 * 60  # seconds
 
 # The frontend sends the session and CSRF cookies from another port.
 CORS_ALLOW_CREDENTIALS = True
@@ -170,6 +193,8 @@ REST_FRAMEWORK = {
     'DEFAULT_THROTTLE_RATES': {
         'login': '10/min',
         'register': '20/hour',
+        'password_reset': '5/hour',
+        'password_reset_confirm': '20/hour',
     },
 }
 

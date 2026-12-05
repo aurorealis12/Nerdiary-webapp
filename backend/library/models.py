@@ -208,7 +208,7 @@ class LibraryEntry(models.Model):
         if self.user_id is None or self.work_id is None:
             return
         if self.work.created_by_id not in (None, self.user_id):
-            raise ValidationError("You cannot add another user's own work to your library.")
+            raise ValidationError("Nie możesz dodać do swojej biblioteki cudzego własnego dzieła.")
 
 
 class Recommendation(models.Model):
@@ -233,4 +233,4 @@ class Recommendation(models.Model):
         # Runs in forms and the admin, not on save(). The API must enforce it too.
         super().clean()
         if self.work_id and self.work.created_by_id is not None:
-            raise ValidationError({"work": "Only catalogue works can be recommended."})
+            raise ValidationError({"work": "Polecać można tylko dzieła z katalogu."})

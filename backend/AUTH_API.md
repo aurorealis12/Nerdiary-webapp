@@ -9,11 +9,31 @@ Session cookies with CSRF protection. No token is stored in `localStorage`.
 | POST | `/api/auth/login/` | `username`, `password` | 200 user |
 | POST | `/api/auth/logout/` | | 204 |
 | GET | `/api/auth/me/` | | 200 user |
+| POST | `/api/auth/password-reset/` | `email` | 200 `{"detail": "..."}`, always the same answer |
+| POST | `/api/auth/password-reset/confirm/` | `uid`, `token`, `password` | 200 `{"detail": "..."}` |
 
 A user is `{"id", "username", "email", "country"}`.
 
 Errors: 400 invalid data or credentials, 403 not logged in or bad CSRF token,
-429 too many attempts (login: 10 per minute, register: 20 per hour).
+429 too many attempts (login: 10 per minute, register: 20 per hour,
+password reset: 5 per hour).
+
+All error messages are in Polish. Field errors are lists
+(`{"password": ["..."]}`); a wrong login or link comes as `detail` or `non_field_errors`.
+
+## Password reset
+
+1. `POST /api/auth/password-reset/` with the email. If an active account has it, the user gets
+   an email with the link `FRONTEND_URL/reset-hasla?uid=...&token=...` (valid for 1 hour, once).
+   The answer is the same for unknown addresses, so nobody can check who has an account.
+2. The frontend page at that address sends `uid`, `token` and the new `password` to
+   `POST /api/auth/password-reset/confirm/`. A bad or used link gives 400 (`non_field_errors`),
+   a weak password gives 400 (`password`) and the link stays valid.
+3. After a reset the user's other sessions end and the user logs in with the new password.
+
+In development the email is printed in the terminal that runs `runserver`
+(the console mailer). For real emails set `EMAIL_HOST` and the other `EMAIL_*`
+variables and `FRONTEND_URL` in `.env` (see `.env.example`).
 
 New API views require a logged-in user by default. Public views must set
 `permission_classes = [AllowAny]`.
@@ -45,7 +65,7 @@ On app start, call `/auth/me/` with `credentials: "include"` to check if the use
 
 ## Not covered yet
 
-Password reset, password change, account deletion and email verification.
+Password change, account deletion and email verification.
 The throttle uses Django's local memory cache, so it is only basic protection.
 Production also needs HTTPS and secure cookie settings.
 

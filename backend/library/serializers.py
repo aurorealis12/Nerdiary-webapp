@@ -44,7 +44,7 @@ class WorkSerializer(serializers.ModelSerializer):
 
     def validate_cover(self, value):
         if value and value.size > MAX_COVER_SIZE:
-            raise serializers.ValidationError("The cover cannot be larger than 5 MB.")
+            raise serializers.ValidationError("Okładka nie może być większa niż 5 MB.")
         return value
 
 
@@ -66,7 +66,7 @@ class TagSerializer(serializers.ModelSerializer):
         if self.instance:
             tags = tags.exclude(pk=self.instance.pk)
         if tags.exists():
-            raise serializers.ValidationError("You already have a tag with this name.")
+            raise serializers.ValidationError("Masz już tag o tej nazwie.")
         return value
 
 
@@ -95,13 +95,13 @@ class LibraryEntrySerializer(serializers.ModelSerializer):
     def validate_work(self, work):
         if self.instance:
             if work != self.instance.work:
-                raise serializers.ValidationError("The work of an entry cannot be changed.")
+                raise serializers.ValidationError("Nie można zmienić dzieła we wpisie.")
             return work
         user = self.context["request"].user
         if work.created_by_id not in (None, user.id):
-            raise serializers.ValidationError("You cannot add another user's own work to your library.")
+            raise serializers.ValidationError("Nie możesz dodać do swojej biblioteki cudzego własnego dzieła.")
         if LibraryEntry.objects.filter(user=user, work=work).exists():
-            raise serializers.ValidationError("This work is already in your library.")
+            raise serializers.ValidationError("To dzieło jest już w Twojej bibliotece.")
         return work
 
     def validate(self, attrs):
@@ -109,7 +109,7 @@ class LibraryEntrySerializer(serializers.ModelSerializer):
         finished = attrs.get("finished_on", getattr(self.instance, "finished_on", None))
         if started and finished and finished < started:
             raise serializers.ValidationError(
-                {"finished_on": "The finish date cannot be before the start date."}
+                {"finished_on": "Data zakończenia nie może być wcześniejsza niż data rozpoczęcia."}
             )
         return attrs
 
@@ -119,7 +119,7 @@ class LibraryEntrySerializer(serializers.ModelSerializer):
                 return super().create(validated_data)
         except IntegrityError:
             # Another request added the same work after validation.
-            raise serializers.ValidationError({"work": "This work is already in your library."})
+            raise serializers.ValidationError({"work": "To dzieło jest już w Twojej bibliotece."})
 
 
 class RecommendationSerializer(serializers.ModelSerializer):
@@ -140,12 +140,12 @@ class RecommendationSerializer(serializers.ModelSerializer):
 
     def validate_recipient(self, recipient):
         if recipient == self.context["request"].user:
-            raise serializers.ValidationError("You cannot send a recommendation to yourself.")
+            raise serializers.ValidationError("Nie możesz polecić dzieła samemu sobie.")
         return recipient
 
     def validate_work(self, work):
         if work.created_by_id is not None:
-            raise serializers.ValidationError("Only catalogue works can be recommended.")
+            raise serializers.ValidationError("Polecać można tylko dzieła z katalogu.")
         return work
 
     def validate(self, attrs):
@@ -157,7 +157,7 @@ class RecommendationSerializer(serializers.ModelSerializer):
             read_at__isnull=True,
         ).exists():
             raise serializers.ValidationError(
-                {"detail": "This user already has this recommendation unread."}
+                {"detail": "Ten użytkownik ma już nieprzeczytane polecenie tego dzieła."}
             )
         return attrs
 

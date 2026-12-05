@@ -34,6 +34,18 @@ export const authApi = {
             body: JSON.stringify(data),
         }),
 
+    requestPasswordReset: (email: string) =>
+        apiClient<{ detail: string }>("/auth/password-reset/", {
+            method: "POST",
+            body: JSON.stringify({ email }),
+        }),
+
+    confirmPasswordReset: (data: { uid: string; token: string; password: string }) =>
+        apiClient<{ detail: string }>("/auth/password-reset/confirm/", {
+            method: "POST",
+            body: JSON.stringify(data),
+        }),
+
     logout: () =>
         apiClient<void>("/auth/logout/", {
             method: "POST",

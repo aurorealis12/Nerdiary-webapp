@@ -5,10 +5,24 @@ import { Footer } from '@/components/layout/Footer'
 import { GuestHome } from '@/components/home/GuestHome'
 import { UserHome } from '@/components/home/UserHome'
 import { MediaPage } from '@/components/media/MediaPage'
+import { ResetPasswordPage } from '@/components/layout/ResetPasswordPage'
+
+// The reset link from the email opens /reset-hasla?uid=...&token=...
+const getResetParams = () => {
+  if (window.location.pathname !== '/reset-hasla') return null
+  const params = new URLSearchParams(window.location.search)
+  return { uid: params.get('uid') ?? '', token: params.get('token') ?? '' }
+}
 
 const AppContent = () => {
   const { user, isLoading } = useAuth()
   const [selectedMediaId, setSelectedMediaId] = useState<number | null>(null)
+  const [resetParams, setResetParams] = useState(getResetParams)
+
+  const finishReset = () => {
+    window.history.replaceState(null, '', '/')
+    setResetParams(null)
+  }
 
   return (
     <div className="flex min-h-screen flex-col overflow-hidden bg-[#FAF6F0] text-[#3B2A1E]">
@@ -16,7 +30,9 @@ const AppContent = () => {
 
       <main className="flex-1 overflow-y-auto pt-6">
         <div className="mx-auto w-[92%] pb-6 lg:w-[75%]">
-          {isLoading ? (
+          {resetParams ? (
+            <ResetPasswordPage uid={resetParams.uid} token={resetParams.token} onDone={finishReset} />
+          ) : isLoading ? (
             <div className="flex min-h-[50vh] items-center justify-center text-sm text-[#7D6149]">
               Ładowanie sesji...
             </div>

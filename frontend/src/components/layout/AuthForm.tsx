@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
+import { ForgotPasswordForm } from "./ForgotPasswordForm";
 
 
 interface AuthFormProps {
@@ -24,6 +25,7 @@ export const AuthForm = ({ defaultTab = "login" }: AuthFormProps) => {
     };
 
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [forgotMode, setForgotMode] = useState(false);
 
     // Pola rejestracji
     const [username, setUsername] = useState("");
@@ -81,6 +83,10 @@ export const AuthForm = ({ defaultTab = "login" }: AuthFormProps) => {
         } finally {
             setIsSubmitting(false);
         }
+    }
+
+    if (forgotMode) {
+        return <ForgotPasswordForm onBack={() => setForgotMode(false)} />;
     }
 
     return (
@@ -173,9 +179,12 @@ export const AuthForm = ({ defaultTab = "login" }: AuthFormProps) => {
                             </div>
                         </CardContent>
 
-                        <CardFooter>
+                        <CardFooter className="flex-col gap-3">
                             <Button type="submit" className="w-full" disabled={isSubmitting}>
                                 {isSubmitting ? "Logowanie..." : "Zaloguj się"}
+                            </Button>
+                            <Button type="button" variant="link" size="sm" onClick={() => setForgotMode(true)}>
+                                Nie pamiętasz hasła?
                             </Button>
                         </CardFooter>
                     </form>
