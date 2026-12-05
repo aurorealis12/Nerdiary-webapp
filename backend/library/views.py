@@ -1,5 +1,5 @@
 from django.contrib.auth import get_user_model
-from django.db.models import Count, Q
+from django.db.models import Count, Exists, OuterRef, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import (
@@ -10,12 +10,13 @@ from drf_spectacular.utils import (
 )
 from rest_framework import generics, mixins, serializers, status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny, IsAuthenticated, IsAuthenticatedOrReadOnly
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
-from .models import Genre, LibraryEntry, Recommendation, Tag, UserList, Work
+from .models import Genre, LibraryEntry, Recommendation, ReviewLike, Tag, UserList, Work
 from .permissions import IsAuthorOrReadOnly
 from .serializers import (
     GenreSerializer,
@@ -23,6 +24,7 @@ from .serializers import (
     ProfileSerializer,
     PublicUserSerializer,
     RecommendationSerializer,
+    ReviewSerializer,
     SentRecommendationSerializer,
     TagSerializer,
     UserListSerializer,
@@ -32,6 +34,11 @@ from .serializers import (
 
 class DefaultPagination(PageNumberPagination):
     page_size = 20
+
+
+def reviewed_entries():
+    """Library entries whose owner wrote a review. They are what other people can read."""
+    return LibraryEntry.objects.filter(user__is_active=True).exclude(review="")
 
 
 def filter_entries(queryset, params, public_lists_only=False):
@@ -129,6 +136,28 @@ class WorkViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         # Taken from the session, so API users cannot add works to the catalogue.
         serializer.save(created_by=self.request.user)
+
+    @extend_schema(
+        parameters=[OpenApiParameter("ordering", str, description="`popular` (default) or `new`")],
+        responses=ReviewSerializer(many=True),
+    )
+    @action(detail=True, url_path="reviews", url_name="reviews", permission_classes=[IsAuthenticated])
+    def reviews(self, request, pk=None):
+        work = self.get_object()
+        likes = ReviewLike.objects.filter(entry=OuterRef("pk"), user=request.user)
+        queryset = (
+            reviewed_entries()
+            .filter(work=work)
+            .select_related("user")
+            .annotate(like_count=Count("likes"), liked=Exists(likes))
+        )
+        if request.query_params.get("ordering") == "new":
+            queryset = queryset.order_by("-added_at", "-id")
+        else:
+            queryset = queryset.order_by("-like_count", "-added_at", "-id")
+        page = self.paginate_queryset(queryset)
+        serializer = ReviewSerializer(page, many=True, context=self.get_serializer_context())
+        return self.get_paginated_response(serializer.data)
 
 
 class GenreListView(generics.ListAPIView):
@@ -324,3 +353,37 @@ class RecommendationViewSet(
         self._mark_as_read(recommendation)
         data = LibraryEntrySerializer(entry, context=self.get_serializer_context()).data
         return Response(data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
+
+
+class ReviewLikeView(APIView):
+    """POST likes a review, DELETE takes the like back. Both are safe to repeat."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get_entry(self, request, pk):
+        entry = get_object_or_404(reviewed_entries(), pk=pk)
+        if entry.user_id == request.user.id:
+            raise PermissionDenied("Nie możesz polubić własnej recenzji.")
+        return entry
+
+    def answer(self, entry, liked):
+        return Response({"like_count": entry.likes.count(), "liked": liked})
+
+    @extend_schema(
+        request=None,
+        responses=inline_serializer(
+            "ReviewLikeState", {"like_count": serializers.IntegerField(), "liked": serializers.BooleanField()}
+        ),
+    )
+    def post(self, request, pk):
+        entry = self.get_entry(request, pk)
+        ReviewLike.objects.get_or_create(entry=entry, user=request.user)
+        return self.answer(entry, True)
+
+    @extend_schema(request=None, responses=inline_serializer(
+        "ReviewLikeStateAfterDelete", {"like_count": serializers.IntegerField(), "liked": serializers.BooleanField()}
+    ))
+    def delete(self, request, pk):
+        entry = self.get_entry(request, pk)
+        ReviewLike.objects.filter(entry=entry, user=request.user).delete()
+        return self.answer(entry, False)

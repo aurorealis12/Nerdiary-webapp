@@ -301,3 +301,16 @@ class Recommendation(models.Model):
         super().clean()
         if self.work_id and self.work.created_by_id is not None:
             raise ValidationError({"work": "Polecać można tylko dzieła z katalogu."})
+
+
+class ReviewLike(models.Model):
+    """A "like" under the review that is written in a library entry."""
+
+    entry = models.ForeignKey(LibraryEntry, on_delete=models.CASCADE, related_name="likes")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="review_likes")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["entry", "user"], name="unique_like_per_review"),
+        ]
