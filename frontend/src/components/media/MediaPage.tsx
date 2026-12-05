@@ -277,11 +277,15 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia }: MediaPageProps) =>
 
                 {music && (
                   <div className="grid grid-cols-1 gap-1 sm:grid-cols-3">
+                    <dt className="font-medium text-[#7D6149]">typ</dt>
+                    <dd className="font-medium text-[#3B2A1E] sm:col-span-2">{MUSIC_KIND_LABELS[music.kind]}</dd>
+                  </div>
+                )}
+
+                {music?.label && (
+                  <div className="grid grid-cols-1 gap-1 sm:grid-cols-3">
                     <dt className="font-medium text-[#7D6149]">wydawnictwo</dt>
-                    <dd className="font-medium text-[#3B2A1E] sm:col-span-2">
-                      {MUSIC_KIND_LABELS[music.kind]}
-                      {music.label && `, ${music.label}`}
-                    </dd>
+                    <dd className="font-medium text-[#3B2A1E] sm:col-span-2">{music.label}</dd>
                   </div>
                 )}
 
