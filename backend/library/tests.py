@@ -933,12 +933,17 @@ class FranchiseApiTests(BaseTests):
                 self.assertEqual(self.universe(self.game).status_code, 200)
             return len(queries)
 
-        before = count()
-        for number in range(5):
+        def add_work(number):
             work = Work.objects.create(title=f"Extra {number}", media_type="book")
             person = Person.objects.create(first_name="Ann", last_name=str(number))
             Credit.objects.create(work=work, person=person, role="author")
             CollectionEntry.objects.create(collection=self.books, work=work, position=str(20 + number))
+
+        # With one creator there already, so that the query for the people is counted too.
+        add_work(0)
+        before = count()
+        for number in range(1, 6):
+            add_work(number)
         self.assertEqual(count(), before)
 
 
