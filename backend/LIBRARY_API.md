@@ -6,7 +6,7 @@ Log in as described in `AUTH_API.md`. Interactive docs: `/api/docs/`.
 |---|---|---|---|
 | GET | `/api/works/` | everyone | Catalogue. Filters: `search` (title and creators), `media_type`, `genre` (id), `mine=true` |
 | GET | `/api/works/{id}/` | everyone | Guests can open catalogue works only |
-| POST | `/api/works/` | logged in | Add your own work |
+| POST | `/api/works/` | logged in | Add your own work, see "Your own works" |
 | PATCH, PUT, DELETE | `/api/works/{id}/` | author | Catalogue works are managed in Django admin |
 | GET | `/api/genres/` | everyone | All genres (not paginated) |
 | GET, POST | `/api/library/` | logged in | Your library. Filters: `status`, `ownership`, `media_type`, `tag` (id), `list` (id), `work` (id) |
@@ -96,6 +96,19 @@ A list has `is_public` (default `true`). Set it to `false` to hide the list: oth
 it in `/api/users/{username}/lists/`, do not see its name in `lists` / `list_names` of your
 entries (also in profiles), and cannot filter your library by it. Tag names are still visible to
 anyone who can see your library.
+
+## Your own works
+
+`POST /api/works/` (JSON or `multipart/form-data`, the second one when there is a `cover`) takes `title`
+and `media_type` (required), `release_date`, `description`, `tagline`, `genres` (ids), `cover` and
+`creators`: up to 5 names such as `["Frank Herbert"]`. They become credits with a role chosen from the
+type: author (book, comic), director (movie, series), artist (music) or developer (game), so they are
+shown under the title and found by `?search=`. A name that already exists in the catalogue is reused.
+`creators` is write only; read the result from `credits`.
+
+The author can `PATCH` the work. Sending `creators` replaces them, leaving it out keeps them (and
+changing `media_type` changes their role). A user can add 200 works. Own works are not in the shared
+catalogue: list them with `?mine=true`.
 
 ## Search
 
