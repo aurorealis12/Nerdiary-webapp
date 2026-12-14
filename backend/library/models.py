@@ -100,6 +100,35 @@ class SeriesDetails(models.Model):
     work = models.OneToOneField(Work, on_delete=models.CASCADE, primary_key=True, related_name="series")
     season_count = models.PositiveIntegerField(null=True, blank=True)
 
+class Label(models.Model):
+    name = models.CharField(max_length=255, unique=True)
+
+    class Meta:
+        db_table = "library_label"
+
+    def __str__(self):
+        return self.name
+
+
+class AlbumDetails(models.Model):
+    work = models.OneToOneField(
+        "Work",
+        on_delete=models.CASCADE,
+        primary_key=True,
+    )
+    mbid = models.CharField(max_length=36, unique=True)
+    label = models.ForeignKey(
+        Label,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="albums",
+    )
+    release_type = models.CharField(max_length=50, blank=True)
+    track_count = models.PositiveIntegerField(null=True, blank=True)
+
+    class Meta:
+        db_table = "library_albumdetails"
 
 class Season(models.Model):
     series = models.ForeignKey(SeriesDetails, on_delete=models.CASCADE, related_name="seasons")
