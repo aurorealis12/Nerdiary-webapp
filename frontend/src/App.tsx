@@ -54,6 +54,15 @@ const AppContent = () => {
     setCommunityOpen(false)
   }
 
+  // When someone logs out (or the session ends), the pages they had open must not come back for
+  // the next account: a profile would show the previous user. A guest who logs in keeps the page.
+  const [accountId, setAccountId] = useState<number | null>(null)
+  const currentId = user?.id ?? null
+  if (currentId !== accountId) {
+    setAccountId(currentId)
+    if (accountId !== null) closePages()
+  }
+
   const openProfile = (username: string) => {
     closePages()
     setProfileUsername(username)
