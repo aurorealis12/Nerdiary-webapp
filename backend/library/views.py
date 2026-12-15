@@ -1,5 +1,7 @@
 from django.contrib.auth import get_user_model
-from django.db.models import Count, Exists, OuterRef, Prefetch, Q
+from django.contrib.postgres.search import TrigramSimilarity, TrigramWordSimilarity
+from django.db.models import Count, Exists, F, OuterRef, Prefetch, Q, Subquery
+from django.db.models.functions import Coalesce, Greatest
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import (
@@ -16,7 +18,19 @@ from rest_framework.permissions import AllowAny, IsAuthenticated, IsAuthenticate
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Collection, CollectionEntry, Franchise, Genre, LibraryEntry, Recommendation, ReviewLike, Tag, UserList, Work
+from .models import (
+    Collection,
+    CollectionEntry,
+    Franchise,
+    Genre,
+    LibraryEntry,
+    Person,
+    Recommendation,
+    ReviewLike,
+    Tag,
+    UserList,
+    Work,
+)
 from .permissions import IsAuthorOrReadOnly
 from .serializers import (
     CollectionSerializer,
@@ -97,12 +111,128 @@ ENTRY_FILTERS = [
 ]
 
 
+# Typo tolerant search starts at this length; shorter text is only matched literally.
+FUZZY_SEARCH_MIN_LENGTH = 3
+# pg_trgm word similarity (0-1) between the search text and a title that still counts as a match.
+# 0.4 lets one swapped or missing letter through ("hobbti" -> "Hobbit") but not unrelated words.
+FUZZY_SEARCH_THRESHOLD = 0.4
+WORK_ORDERINGS = ("title", "new", "popular")
+
+
+def parse_year(params, name):
+    value = params.get(name, "").strip()
+    if not value:
+        return None
+    if not value.isdecimal() or len(value) > 4:
+        raise ValidationError({name: "Podaj rok, na przykład 1999."})
+    return int(value)
+
+
+def filter_works(queryset, params, user):
+    """Applies the catalogue filters of the browse page and the header search.
+
+    Returns the queryset and whether it has the `match` and `closeness` annotations
+    (how well `search` matches a part of the title, and the whole title).
+    """
+    search = " ".join(params.get("search", "").split())
+    ranked = False
+    if search:
+        # Every word must match the title or the name of someone credited on the work...
+        literal = Q()
+        for term in search.split()[:5]:
+            literal &= (
+                Q(title__icontains=term)
+                | Q(original_title__icontains=term)
+                | Q(credits__person__first_name__icontains=term)
+                | Q(credits__person__last_name__icontains=term)
+            )
+        if len(search) >= FUZZY_SEARCH_MIN_LENGTH:
+            # ...or the whole text must be close to a word sequence of the title (typos).
+            queryset = queryset.annotate(
+                match=Greatest(
+                    TrigramWordSimilarity(search, "title"),
+                    TrigramWordSimilarity(search, "original_title"),
+                ),
+                # Breaks ties: "Hobbit" before "A Hobbit Cookbook" when searching "hobbit".
+                closeness=Greatest(
+                    TrigramSimilarity("title", search),
+                    TrigramSimilarity("original_title", search),
+                ),
+            )
+            queryset = queryset.filter(literal | Q(match__gte=FUZZY_SEARCH_THRESHOLD))
+            ranked = True
+        else:
+            queryset = queryset.filter(literal)
+
+    if media_types := params.get("media_type"):
+        media_types = [value for value in media_types.split(",") if value]
+        if any(value not in Work.MediaType.values for value in media_types):
+            raise ValidationError({"media_type": "Nieznany typ dzieła."})
+        queryset = queryset.filter(media_type__in=media_types)
+
+    if genres := params.getlist("genre"):
+        if not all(genre.isdecimal() for genre in genres):
+            raise ValidationError({"genre": "Oczekiwano identyfikatora gatunku."})
+        # Like in a shop: any of the chosen genres.
+        queryset = queryset.filter(genres__id__in=genres)
+
+    year_from, year_to = parse_year(params, "year_from"), parse_year(params, "year_to")
+    if year_from is not None:
+        queryset = queryset.filter(release_date__year__gte=year_from)
+    if year_to is not None:
+        queryset = queryset.filter(release_date__year__lte=year_to)
+
+    if creator := " ".join(params.get("creator", "").split()):
+        # All words must match the same person, so "Phil Herbert" finds nobody.
+        people = Person.objects.all()
+        for term in creator.split()[:5]:
+            people = people.filter(Q(first_name__icontains=term) | Q(last_name__icontains=term))
+        queryset = queryset.filter(credits__person__in=people)
+
+    if tag := params.get("tag"):
+        if not tag.isdecimal():
+            raise ValidationError({"tag": "Oczekiwano identyfikatora tagu."})
+        # Tags are private, so only the works the user tagged in their own library.
+        if not user.is_authenticated:
+            return queryset.none(), ranked
+        queryset = queryset.filter(library_entries__user=user, library_entries__tags__id=tag)
+
+    return queryset, ranked
+
+
+def order_works(queryset, ordering, ranked):
+    if ordering and ordering not in WORK_ORDERINGS:
+        raise ValidationError({"ordering": "Dozwolone sortowanie: title, new, popular."})
+    if ordering == "new":
+        return queryset.order_by(F("release_date").desc(nulls_last=True), "title", "id")
+    if ordering == "popular":
+        # A subquery, so the joins of the filters do not multiply the count.
+        in_libraries = (
+            LibraryEntry.objects.filter(work=OuterRef("pk"))
+            .order_by()
+            .values("work")
+            .annotate(total=Count("id"))
+            .values("total")
+        )
+        return queryset.annotate(popularity=Coalesce(Subquery(in_libraries), 0)).order_by(
+            "-popularity", "title", "id"
+        )
+    if ranked and not ordering:
+        return queryset.order_by("-match", "-closeness", "title", "id")
+    return queryset.order_by("title", "id")
+
+
 @extend_schema_view(
     list=extend_schema(
         parameters=[
-            OpenApiParameter("search", str),
-            OpenApiParameter("media_type", str),
-            OpenApiParameter("genre", int),
+            OpenApiParameter("search", str, description="Title or creators; typos are tolerated from 3 characters."),
+            OpenApiParameter("media_type", str, description="One type or several, comma separated."),
+            OpenApiParameter("genre", int, many=True, description="Repeat for several genres (any of them)."),
+            OpenApiParameter("year_from", int),
+            OpenApiParameter("year_to", int),
+            OpenApiParameter("creator", str, description="Name of an author, director, artist..."),
+            OpenApiParameter("tag", int, description="Your own tag: works you tagged in your library."),
+            OpenApiParameter("ordering", str, enum=WORK_ORDERINGS),
             OpenApiParameter("mine", bool, description="Only works added by you."),
         ]
     )
@@ -131,23 +261,9 @@ class WorkViewSet(viewsets.ModelViewSet):
             queryset = queryset.filter(created_by_id=user.id) if user.is_authenticated else queryset.none()
         else:
             queryset = queryset.filter(created_by__isnull=True)
-        if search := params.get("search"):
-            # Every word must match the title or the name of someone credited on the work.
-            for term in search.split()[:5]:
-                queryset = queryset.filter(
-                    Q(title__icontains=term)
-                    | Q(original_title__icontains=term)
-                    | Q(credits__person__first_name__icontains=term)
-                    | Q(credits__person__last_name__icontains=term)
-                )
-            queryset = queryset.distinct()
-        if media_type := params.get("media_type"):
-            queryset = queryset.filter(media_type=media_type)
-        if genre := params.get("genre"):
-            if not genre.isdecimal():
-                raise ValidationError({"genre": "Oczekiwano identyfikatora gatunku."})
-            queryset = queryset.filter(genres__id=genre)
-        return queryset
+        queryset, ranked = filter_works(queryset, params, user)
+        # Joins through credits, genres and libraries could repeat a work.
+        return order_works(queryset.distinct(), params.get("ordering"), ranked)
 
     def perform_create(self, serializer):
         # Taken from the session, so API users cannot add works to the catalogue.

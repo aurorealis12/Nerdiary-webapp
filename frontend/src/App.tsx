@@ -9,6 +9,8 @@ import { ResetPasswordPage } from '@/components/layout/ResetPasswordPage'
 import { ProfilePage } from '@/components/profile/ProfilePage'
 import { LibraryPage } from '@/components/library/LibraryPage'
 import { FranchisePage } from '@/components/franchise/FranchisePage'
+import { BrowsePage } from '@/components/browse/BrowsePage'
+import type { MediaType } from '@/api/works'
 
 // The reset link from the email opens /reset-hasla?uid=...&token=...
 const getResetParams = () => {
@@ -23,6 +25,8 @@ const AppContent = () => {
   const [profileUsername, setProfileUsername] = useState<string | null>(null)
   const [libraryOpen, setLibraryOpen] = useState(false)
   const [franchiseId, setFranchiseId] = useState<number | null>(null)
+  // The browse page; `visit` remounts it, so a link in the header starts with fresh filters.
+  const [browse, setBrowse] = useState<{ mediaType: MediaType | null; visit: number } | null>(null)
   const [resetParams, setResetParams] = useState(getResetParams)
 
   // Profiles are for logged-in users only.
@@ -42,18 +46,28 @@ const AppContent = () => {
           setProfileUsername(null)
           setLibraryOpen(false)
           setFranchiseId(null)
+          setBrowse(null)
         }}
         onProfileClick={() => {
           setSelectedMediaId(null)
           setLibraryOpen(false)
           setFranchiseId(null)
+          setBrowse(null)
           setProfileUsername(user?.username ?? null)
         }}
         onLibraryClick={() => {
           setSelectedMediaId(null)
           setProfileUsername(null)
           setFranchiseId(null)
+          setBrowse(null)
           setLibraryOpen(true)
+        }}
+        onBrowseClick={(mediaType) => {
+          setSelectedMediaId(null)
+          setProfileUsername(null)
+          setFranchiseId(null)
+          setLibraryOpen(false)
+          setBrowse((current) => ({ mediaType, visit: (current?.visit ?? 0) + 1 }))
         }}
         onSelectMedia={(id) => setSelectedMediaId(id)}
         onSelectFranchise={(id) => {
@@ -84,6 +98,12 @@ const AppContent = () => {
             <FranchisePage
               franchiseId={franchiseId}
               onBack={() => setFranchiseId(null)}
+              onSelectMedia={(id) => setSelectedMediaId(id)}
+            />
+          ) : browse ? (
+            <BrowsePage
+              key={browse.visit}
+              initialMediaType={browse.mediaType}
               onSelectMedia={(id) => setSelectedMediaId(id)}
             />
           ) : shownLibrary ? (

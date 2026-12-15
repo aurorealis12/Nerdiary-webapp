@@ -4,7 +4,7 @@ Log in as described in `AUTH_API.md`. Interactive docs: `/api/docs/`.
 
 | Method | URL | Who | Description |
 |---|---|---|---|
-| GET | `/api/works/` | everyone | Catalogue. Filters: `search` (title and creators), `media_type`, `genre` (id), `mine=true` |
+| GET | `/api/works/` | everyone | Catalogue (the browse page). Filters: `search`, `media_type`, `genre`, `year_from`, `year_to`, `creator`, `tag`, `ordering`, `mine=true`; see "Browse and search" |
 | GET | `/api/works/{id}/` | everyone | Guests can open catalogue works only |
 | POST | `/api/works/` | logged in | Add your own work, see "Your own works" |
 | PATCH, PUT, DELETE | `/api/works/{id}/` | author | Catalogue works are managed in Django admin |
@@ -142,11 +142,29 @@ A review is the `review` text of a library entry, so it is written with `PATCH /
 - `POST /api/reviews/{id}/like/` likes, `DELETE` takes the like back. Both return
   `{"like_count": 3, "liked": true}` and can be repeated. You cannot like your own review (403).
 
-## Search
+## Browse and search
 
-`?search=` on `/api/works/` takes several words. Every word must match the title, the original
-title or the first or last name of someone credited on the work, in any order
-(`Phil Lord`, `hail lord`).
+`GET /api/works/` (paginated, 20 a page) takes any of these filters together:
+
+- `search`: several words. Every word must match the title, the original title or the first or
+  last name of someone credited on the work, in any order (`Phil Lord`, `hail lord`). From 3
+  characters typos are tolerated too: the whole text may also be close to a part of the title or
+  the original title (pg_trgm word similarity, at least 0.4), so `hobbti` finds "Hobbit" and
+  `wiedzmin` finds "Wiedźmin". Shorter text is matched literally.
+- `media_type`: one type or several, comma separated (`book,game`).
+- `genre`: a genre id; repeat it for several genres (`genre=1&genre=4`, a work with any of them).
+- `year_from`, `year_to`: the year of `release_date`, both ends included.
+- `creator`: a name of someone credited on the work (author, director, artist...). All its
+  words must match the same person.
+- `tag`: the id of one of your own tags; only the works you tagged in your library. Guests and
+  other people's tags get no results.
+- `ordering`: `title` (A-Z), `new` (latest release first, works without a date last) or
+  `popular` (the most library entries). Without it the best match is first when there is a
+  `search` (3+ characters), otherwise the order is by title.
+
+Wrong values (an unknown type or ordering, a year that is not a number) return 400.
+Migration `0009` installs the `pg_trgm` extension (trusted, so the database owner can do it on
+PostgreSQL 13+ and on Neon) and trigram indexes on the titles.
 
 ## Tags and recommendations
 

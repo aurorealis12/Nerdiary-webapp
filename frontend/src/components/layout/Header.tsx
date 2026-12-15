@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BookOpen, Film, Gamepad2, Music, Tv, BookMarked, Sparkles, Flame, Users, Feather, LogOut, Library, Mail } from 'lucide-react'
+import { BookOpen, Film, Gamepad2, Music, Tv, BookMarked, Compass, Flame, Users, Feather, LogOut, Library, Mail } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { NavigationMenu, NavigationMenuContent, NavigationMenuItem, NavigationMenuLink, NavigationMenuList, NavigationMenuTrigger, } from '@/components/ui/navigation-menu'
 import { useAuth } from '@/contexts/AuthContext'
@@ -7,15 +7,17 @@ import { AuthForm } from '@/components/layout/AuthForm'
 import { UserAvatar } from '@/components/profile/UserAvatar'
 import { SearchBox } from '@/components/layout/SearchBox'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import type { MediaType } from '@/api/works'
 
-const BROWSE_CATEGORIES = [
-  { label: 'Książki', href: '/books', icon: BookOpen },
-  { label: 'Muzyka', href: '/music', icon: Music },
-  { label: 'Gry', href: '/games', icon: Gamepad2 },
-  { label: 'Filmy', href: '/films', icon: Film },
-  { label: 'Seriale', href: '/series', icon: Tv },
-  { label: 'Komiksy', href: '/comics', icon: BookMarked },
-  { label: 'Mangi', href: '/manga', icon: Sparkles },
+// Each one opens the browse page with that type chosen; `null` is the whole catalogue.
+const BROWSE_CATEGORIES: { label: string; mediaType: MediaType | null; icon: typeof BookOpen }[] = [
+  { label: 'Wszystko', mediaType: null, icon: Compass },
+  { label: 'Książki', mediaType: 'book', icon: BookOpen },
+  { label: 'Muzyka', mediaType: 'music', icon: Music },
+  { label: 'Gry', mediaType: 'game', icon: Gamepad2 },
+  { label: 'Filmy', mediaType: 'movie', icon: Film },
+  { label: 'Seriale', mediaType: 'series', icon: Tv },
+  { label: 'Komiksy', mediaType: 'comic', icon: BookMarked },
 ]
 
 const COMMUNITY_LINKS = [
@@ -28,11 +30,12 @@ interface HeaderProps {
   onHomeClick?: () => void;
   onProfileClick?: () => void;
   onLibraryClick?: () => void;
+  onBrowseClick?: (mediaType: MediaType | null) => void;
   onSelectMedia?: (id: number) => void;
   onSelectFranchise?: (id: number) => void;
 }
 
-export const Header = ({ onHomeClick, onProfileClick, onLibraryClick, onSelectMedia, onSelectFranchise }: HeaderProps) => {
+export const Header = ({ onHomeClick, onProfileClick, onLibraryClick, onBrowseClick, onSelectMedia, onSelectFranchise }: HeaderProps) => {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authDefaultTab, setAuthDefaultTab] = useState<"login" | "register">("login");
 
@@ -71,10 +74,14 @@ export const Header = ({ onHomeClick, onProfileClick, onLibraryClick, onSelectMe
               </NavigationMenuTrigger>
               <NavigationMenuContent className="border-[#D5C5B2] bg-[#FAF6F0] p-2">
                 <ul className="grid w-64 grid-cols-2 gap-1">
-                  {BROWSE_CATEGORIES.map(({ label, href, icon: Icon }) => (
-                    <li key={href}>
+                  {BROWSE_CATEGORIES.map(({ label, mediaType, icon: Icon }) => (
+                    <li key={label}>
                       <NavigationMenuLink
-                        href={href}
+                        href="#"
+                        onClick={(event) => {
+                          event.preventDefault()
+                          onBrowseClick?.(mediaType)
+                        }}
                         className="flex flex-row items-center gap-2 rounded-md px-3 py-2 text-xs font-medium text-[#3B2A1E] transition-colors hover:bg-[#E8DEC8] hover:text-[#6B4423]"
                       >
                         <Icon className="h-3.5 w-3.5 shrink-0 text-[#6B4423]" />
