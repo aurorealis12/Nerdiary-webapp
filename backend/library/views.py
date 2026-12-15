@@ -1,4 +1,5 @@
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import AnonymousUser
 from django.contrib.postgres.search import TrigramSimilarity, TrigramWordSimilarity
 from django.db import IntegrityError, transaction
 from django.db.models import Case, Count, Exists, F, OuterRef, Prefetch, Q, Subquery, When
@@ -33,6 +34,7 @@ from .models import (
     Tag,
     UserList,
     Work,
+    visible_to,
 )
 from .permissions import IsAuthorOrReadOnly
 from .serializers import (
@@ -85,9 +87,9 @@ def shared_entries():
     Only catalogue works (never users' own works), only active users, and nothing that
     the owner put on a hidden list.
     """
-    return LibraryEntry.objects.filter(user__is_active=True, work__created_by__isnull=True).exclude(
-        lists__is_public=False
-    )
+    entries = LibraryEntry.objects.filter(user__is_active=True, work__created_by__isnull=True)
+    # Nobody's own entries are shown here, so no viewer may see hidden ones.
+    return visible_to(entries, AnonymousUser())
 
 
 def filter_entries(queryset, params, public_lists_only=False):
@@ -336,7 +338,7 @@ class WorkViewSet(viewsets.ModelViewSet):
         work = self.get_object()
         likes = ReviewLike.objects.filter(entry=OuterRef("pk"), user=request.user)
         queryset = (
-            reviewed_entries()
+            visible_to(reviewed_entries(), request.user)
             .filter(work=work)
             .select_related("user")
             .annotate(like_count=Count("likes"), liked=Exists(likes))
@@ -423,8 +425,9 @@ class UserLibraryView(generics.ListAPIView):
         owner = get_object_or_404(
             get_user_model(), username=self.kwargs["username"], is_active=True
         )
-        queryset = LibraryEntry.objects.filter(user=owner)
-        # A hidden list of another user cannot be used as a filter either.
+        # Entries on a hidden list are not shown to other people, and such a list
+        # cannot be used as a filter either.
+        queryset = visible_to(LibraryEntry.objects.filter(user=owner), self.request.user)
         return filter_entries(
             queryset, self.request.query_params, public_lists_only=owner.id != self.request.user.id
         )
@@ -561,7 +564,7 @@ class ReviewLikeView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get_entry(self, request, pk):
-        entry = get_object_or_404(reviewed_entries(), pk=pk)
+        entry = get_object_or_404(visible_to(reviewed_entries(), request.user), pk=pk)
         if entry.user_id == request.user.id:
             raise PermissionDenied("Nie możesz polubić własnej recenzji.")
         return entry

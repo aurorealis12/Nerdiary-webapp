@@ -20,6 +20,7 @@ from .models import (
     Track,
     UserList,
     Work,
+    visible_to,
 )
 
 MAX_COVER_SIZE = 5 * 1024 * 1024
@@ -525,7 +526,8 @@ class ProfileSerializer(serializers.ModelSerializer):
         return social.accepted(user).filter(requester__is_active=True, addressee__is_active=True).count()
 
     def _entries(self, user):
-        return LibraryEntry.objects.filter(user=user)
+        # Other people's statistics and activity leave out what is on hidden lists.
+        return visible_to(LibraryEntry.objects.filter(user=user), self.context["request"].user)
 
     def _recent(self, queryset, limit):
         entries = (
