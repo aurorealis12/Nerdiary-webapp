@@ -115,6 +115,23 @@ export interface Genre {
   name: string;
 }
 
+// The browse page: every filter is optional. `search` is typo tolerant from 3 characters.
+export type WorkOrdering = "title" | "new" | "popular";
+
+export interface BrowseParams {
+  search?: string;
+  media_types?: MediaType[];
+  genres?: number[]; // any of them
+  year_from?: number | null;
+  year_to?: number | null;
+  creator?: string;
+  tag?: number | null; // the user's own tag
+  ordering?: WorkOrdering; // without it: the best match first when searching, else by title
+  page?: number;
+}
+
+export const BROWSE_PAGE_SIZE = 20;
+
 // The names shown under a title, for a work in the full form.
 export const workCreators = (work: Pick<Work, "credits">): string[] => {
   const roles = ["author", "director", "artist", "developer"];
@@ -169,6 +186,22 @@ export const worksApi = {
     );
 
     return Array.isArray(data) ? data : (data.results ?? []);
+  },
+
+  // GET /works/?media_type=book,game&genre=1&genre=2&year_from=&year_to=&creator=&tag=&ordering=&page=
+  browse: (params: BrowseParams) => {
+    const query = new URLSearchParams();
+    if (params.search) query.set("search", params.search);
+    if (params.media_types?.length) query.set("media_type", params.media_types.join(","));
+    params.genres?.forEach((genre) => query.append("genre", String(genre)));
+    if (params.year_from) query.set("year_from", String(params.year_from));
+    if (params.year_to) query.set("year_to", String(params.year_to));
+    if (params.creator) query.set("creator", params.creator);
+    if (params.tag) query.set("tag", String(params.tag));
+    if (params.ordering) query.set("ordering", params.ordering);
+    if (params.page && params.page > 1) query.set("page", String(params.page));
+    const queryString = query.toString();
+    return apiClient<PaginatedResponse<Work>>(`/works/${queryString ? `?${queryString}` : ""}`);
   },
 
   // GET /works/{id}/

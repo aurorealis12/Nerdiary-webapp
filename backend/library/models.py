@@ -1,8 +1,10 @@
 from django.conf import settings
+from django.contrib.postgres.indexes import GinIndex, OpClass
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Q
+from django.db.models.functions import Upper
 
 
 class Genre(models.Model):
@@ -57,6 +59,13 @@ class Work(models.Model):
     )
     genres = models.ManyToManyField(Genre, blank=True, related_name="works")
     people = models.ManyToManyField(Person, through="Credit", related_name="works")
+
+    class Meta:
+        # Trigram indexes (pg_trgm) for `title__icontains`, which Django turns into UPPER(title) LIKE ...
+        indexes = [
+            GinIndex(OpClass(Upper("title"), name="gin_trgm_ops"), name="work_title_trgm"),
+            GinIndex(OpClass(Upper("original_title"), name="gin_trgm_ops"), name="work_original_title_trgm"),
+        ]
 
     def __str__(self):
         return self.title
