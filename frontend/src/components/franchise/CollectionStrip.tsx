@@ -1,4 +1,5 @@
-import { WorkCover, MEDIA_TYPE_LABELS } from '@/components/media/WorkCover'
+import { WorkCover } from '@/components/media/WorkCover'
+import { MEDIA_TYPE_LABELS } from '@/components/media/mediaTypes'
 import type { Collection } from '@/api/works'
 
 interface CollectionStripProps {

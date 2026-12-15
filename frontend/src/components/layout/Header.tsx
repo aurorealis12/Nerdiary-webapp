@@ -86,7 +86,14 @@ export const Header = ({ onHomeClick, onProfileClick, onLibraryClick, onInboxCli
       <div className="mx-auto flex w-[92%] flex-wrap items-center justify-between gap-3 py-3 lg:w-[75%]">
         {/* Lewa strona: Logo + Wyszukiwarka */}
         <div className="flex min-w-0 flex-1 items-center gap-3">
-          <a href="/" className="flex shrink-0 items-center gap-2.5">
+          <a
+            href="/"
+            onClick={(event) => {
+              event.preventDefault()
+              onHomeClick?.()
+            }}
+            className="flex shrink-0 items-center gap-2.5"
+          >
             <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#6B4423] text-xs font-bold text-[#FAF6F0]">
               LOGO
             </div>

@@ -3,7 +3,8 @@ import { Layers, Plus, Search } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { worksApi, workCreators, releaseYear, type Work } from '@/api/works'
 import { useAuth } from '@/contexts/AuthContext'
-import { WorkCover, MEDIA_TYPE_LABELS } from '@/components/media/WorkCover'
+import { WorkCover } from '@/components/media/WorkCover'
+import { MEDIA_TYPE_LABELS } from '@/components/media/mediaTypes'
 import { WorkFormDialog } from '@/components/works/WorkFormDialog'
 
 const MIN_LENGTH = 2

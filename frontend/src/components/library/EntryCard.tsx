@@ -1,6 +1,7 @@
 import { Pencil, Send } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { WorkCover, MEDIA_TYPE_LABELS } from '@/components/media/WorkCover'
+import { WorkCover } from '@/components/media/WorkCover'
+import { MEDIA_TYPE_LABELS } from '@/components/media/mediaTypes'
 import type { LibraryEntry } from '@/api/library'
 import { STATUS_LABELS, OWNERSHIP_LABELS } from './constants'
 import { Stars } from './Stars'

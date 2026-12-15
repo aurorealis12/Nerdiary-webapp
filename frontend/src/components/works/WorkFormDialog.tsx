@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { worksApi, workCreators, type Genre, type MediaType, type Work } from '@/api/works'
-import { MEDIA_TYPE_LABELS } from '@/components/media/WorkCover'
+import { MEDIA_TYPE_LABELS } from '@/components/media/mediaTypes'
 import { MEDIA_TYPE_ORDER, selectClass } from '@/components/library/constants'
 import { describeApiError } from '@/utils/apiError'
 

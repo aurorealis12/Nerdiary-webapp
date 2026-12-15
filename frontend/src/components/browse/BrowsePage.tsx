@@ -14,7 +14,8 @@ import {
 } from '@/api/works'
 import { libraryApi, type Tag } from '@/api/library'
 import { useAuth } from '@/contexts/AuthContext'
-import { WorkCover, MEDIA_TYPE_LABELS } from '@/components/media/WorkCover'
+import { WorkCover } from '@/components/media/WorkCover'
+import { MEDIA_TYPE_LABELS } from '@/components/media/mediaTypes'
 import { MEDIA_TYPE_ORDER, selectClass } from '@/components/library/constants'
 import { describeApiError } from '@/utils/apiError'
 

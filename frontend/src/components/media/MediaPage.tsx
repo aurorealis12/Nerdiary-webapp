@@ -15,7 +15,8 @@ import { worksApi, releaseYear, formatDuration, type MusicKind, type Work } from
 import { libraryApi, type LibraryEntry, type LibraryStatus } from '@/api/library'
 import { useAuth } from '@/contexts/AuthContext'
 import { ApiError } from '@/utils/apiError'
-import { WorkCover, MEDIA_TYPE_ICONS, MEDIA_TYPE_LABELS } from '@/components/media/WorkCover'
+import { WorkCover } from '@/components/media/WorkCover'
+import { MEDIA_TYPE_ICONS, MEDIA_TYPE_LABELS } from '@/components/media/mediaTypes'
 import { EntryEditorDialog } from '@/components/library/EntryEditorDialog'
 import { useLibraryMeta } from '@/components/library/useLibraryMeta'
 import { WorkFormDialog } from '@/components/works/WorkFormDialog'
@@ -535,6 +536,7 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia, onOpenFranchise, onO
           loggedIn={Boolean(user)}
           reloadKey={reviewsVersion}
           onWriteReview={() => setReviewOpen(true)}
+          onOpenProfile={onOpenProfile}
         />
       </div>
 
