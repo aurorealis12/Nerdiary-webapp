@@ -1,14 +1,14 @@
-export type FieldErrors = Record<string, string[] | string>;
-
-export class ApiError extends Error {
-  status: number;
-  fieldErrors?: FieldErrors;
-
-  constructor(status: number, message: string, fieldErrors?: FieldErrors) {
-    super(message);
-    this.status = status;
-    this.fieldErrors = fieldErrors;
-  }
+export type FieldErrors = Record<string, string[] | string>;
+
+export class ApiError extends Error {
+  status: number;
+  fieldErrors?: FieldErrors;
+
+  constructor(status: number, message: string, fieldErrors?: FieldErrors) {
+    super(message);
+    this.status = status;
+    this.fieldErrors = fieldErrors;
+  }
 }
 
 const joinMessages = (value?: string[] | string): string =>
@@ -26,7 +26,12 @@ export const describeApiError = (error: unknown): string => {
       joinMessages(fields.detail) ||
       joinMessages(fields.name) ||
       joinMessages(fields.password) ||
-      joinMessages(fields.email);
+      joinMessages(fields.email) ||
+      // Any other field, for example `recipient` or `work`.
+      Object.values(fields)
+        .filter((value) => typeof value === "string" || (Array.isArray(value) && typeof value[0] === "string"))
+        .map(joinMessages)
+        .find(Boolean);
     if (text) return text;
   }
   return error.message;

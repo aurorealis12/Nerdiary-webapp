@@ -5,10 +5,12 @@ from django.db import IntegrityError, transaction
 from django.db.models import Count
 from rest_framework import serializers
 
+from . import social
 from .models import (
     Collection,
     Credit,
     Franchise,
+    Friendship,
     Genre,
     LibraryEntry,
     MusicDetails,
@@ -47,6 +49,47 @@ class PublicUserSerializer(serializers.ModelSerializer):
     class Meta:
         model = get_user_model()
         fields = ["id", "username", "avatar"]
+
+
+class UserWithRelationSerializer(PublicUserSerializer):
+    """A user card with the logged-in user's relation to them.
+
+    The view puts `{user id: relation}` in the context as `relations`, made with one query.
+    """
+
+    relation = serializers.SerializerMethodField()
+
+    class Meta(PublicUserSerializer.Meta):
+        fields = [*PublicUserSerializer.Meta.fields, "relation"]
+
+    def get_relation(self, user) -> str:
+        return self.context.get("relations", {}).get(user.id, social.NONE)
+
+
+class OtherSideMixin:
+    """For a friendship seen by the logged-in user: the person on the other side."""
+
+    def get_user(self, friendship) -> dict:
+        me = self.context["request"].user
+        other = friendship.addressee if friendship.requester_id == me.id else friendship.requester
+        return PublicUserSerializer(other, context=self.context).data
+
+
+class FriendSerializer(OtherSideMixin, serializers.ModelSerializer):
+    user = serializers.SerializerMethodField()
+    since = serializers.DateTimeField(source="accepted_at", read_only=True)
+
+    class Meta:
+        model = Friendship
+        fields = ["user", "since"]
+
+
+class FriendRequestSerializer(OtherSideMixin, serializers.ModelSerializer):
+    user = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Friendship
+        fields = ["user", "created_at"]
 
 
 class CreditSerializer(serializers.ModelSerializer):
@@ -334,12 +377,28 @@ class LibraryEntrySerializer(serializers.ModelSerializer):
         return attrs
 
     def create(self, validated_data):
+        draft = LibraryEntry(
+            status=validated_data.get("status", LibraryEntry.Status.PLANNED),
+            rating=validated_data.get("rating"),
+            review=validated_data.get("review", ""),
+        )
+        draft.note_activity()
+        validated_data["activity"] = draft.activity
         try:
             with transaction.atomic():
                 return super().create(validated_data)
         except IntegrityError:
             # Another request added the same work after validation.
             raise serializers.ValidationError({"work": "To dzieło jest już w Twojej bibliotece."})
+
+    def update(self, instance, validated_data):
+        before = (instance.status, instance.rating, instance.review)
+        for field in ("status", "rating", "review"):
+            if field in validated_data:
+                setattr(instance, field, validated_data[field])
+        # Friends see finishing, rating and reviewing in their feed; other edits stay quiet.
+        instance.note_activity(before)
+        return super().update(instance, validated_data)
 
 
 class ReviewSerializer(serializers.ModelSerializer):
@@ -360,6 +419,31 @@ class ReviewSerializer(serializers.ModelSerializer):
         return request is not None and request.user.id == entry.user_id
 
 
+class FeedItemSerializer(serializers.ModelSerializer):
+    """A friend's library entry in the feed: who, what happened, when, and which work."""
+
+    user = PublicUserSerializer(read_only=True)
+    work_detail = WorkSummarySerializer(source="work", read_only=True)
+
+    class Meta:
+        model = LibraryEntry
+        fields = ["id", "user", "activity", "activity_at", "status", "rating", "review", "work_detail"]
+
+
+class FriendEntrySerializer(serializers.ModelSerializer):
+    """A friend who has the work in their library."""
+
+    user = PublicUserSerializer(read_only=True)
+    has_review = serializers.SerializerMethodField()
+
+    class Meta:
+        model = LibraryEntry
+        fields = ["id", "user", "status", "rating", "has_review", "activity_at"]
+
+    def get_has_review(self, entry) -> bool:
+        return bool(entry.review)
+
+
 class RecommendationSerializer(serializers.ModelSerializer):
     sender = serializers.SlugRelatedField(slug_field="username", read_only=True)
     recipient = serializers.SlugRelatedField(
@@ -377,8 +461,12 @@ class RecommendationSerializer(serializers.ModelSerializer):
         read_only_fields = ["created_at", "read_at"]
 
     def validate_recipient(self, recipient):
-        if recipient == self.context["request"].user:
+        user = self.context["request"].user
+        if recipient == user:
             raise serializers.ValidationError("Nie możesz polecić dzieła samemu sobie.")
+        # Recommendations sent before this rule, or before a friendship ended, stay in the inbox.
+        if not social.are_friends(user, recipient):
+            raise serializers.ValidationError("Polecać dzieła można tylko znajomym.")
         return recipient
 
     def validate_work(self, work):
@@ -416,13 +504,25 @@ class ProfileSerializer(serializers.ModelSerializer):
     counts_by_type = serializers.SerializerMethodField()
     recent_activity = serializers.SerializerMethodField()
     recent_reviews = serializers.SerializerMethodField()
+    relation = serializers.SerializerMethodField()
+    friend_count = serializers.SerializerMethodField()
 
     class Meta:
         model = get_user_model()
         fields = [
             "id", "username", "avatar", "date_joined", "library_size", "completed_count",
-            "counts_by_type", "recent_activity", "recent_reviews",
+            "counts_by_type", "recent_activity", "recent_reviews", "relation", "friend_count",
         ]
+
+    def get_relation(self, user) -> str:
+        """`none`, `friends`, `request_sent`, `request_received`, or `self` on your own profile."""
+        me = self.context["request"].user
+        if me.id == user.id:
+            return social.SELF
+        return social.relation_of(me, social.between(me, user))
+
+    def get_friend_count(self, user) -> int:
+        return social.accepted(user).filter(requester__is_active=True, addressee__is_active=True).count()
 
     def _entries(self, user):
         return LibraryEntry.objects.filter(user=user)

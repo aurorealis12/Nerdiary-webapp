@@ -51,3 +51,11 @@ admin.site.register([
     models.UserList,
     models.Work,
 ])
+
+
+@admin.register(models.Friendship)
+class FriendshipAdmin(admin.ModelAdmin):
+    list_display = ["requester", "addressee", "status", "created_at", "accepted_at"]
+    list_filter = ["status"]
+    search_fields = ["requester__username", "addressee__username"]
+    raw_id_fields = ["requester", "addressee"]

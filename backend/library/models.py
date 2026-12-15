@@ -4,7 +4,8 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Q
-from django.db.models.functions import Upper
+from django.db.models.functions import Greatest, Least, Upper
+from django.utils import timezone
 
 
 class Genre(models.Model):
@@ -254,6 +255,14 @@ class LibraryEntry(models.Model):
         WISHLIST = "wishlist", "Wishlist"
         SUBSCRIPTION = "subscription", "Subscription"
 
+    class Activity(models.TextChoices):
+        """The last thing worth telling friends about, shown in their feed."""
+
+        ADDED = "added", "Added"
+        FINISHED = "finished", "Finished"
+        RATED = "rated", "Rated"
+        REVIEWED = "reviewed", "Reviewed"
+
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="library_entries")
     work = models.ForeignKey(Work, on_delete=models.CASCADE, related_name="library_entries")
     status = models.CharField(max_length=15, choices=Status, default=Status.PLANNED)
@@ -270,6 +279,9 @@ class LibraryEntry(models.Model):
     # Same rule: only lists owned by the entry's user.
     lists = models.ManyToManyField(UserList, blank=True, related_name="entries")
     added_at = models.DateTimeField(auto_now_add=True)
+    # Set by the API when the entry is added, finished, rated or reviewed; other edits keep them.
+    activity = models.CharField(max_length=10, choices=Activity, default=Activity.ADDED, editable=False)
+    activity_at = models.DateTimeField(default=timezone.now, editable=False)
     started_on = models.DateField(null=True, blank=True)
     finished_on = models.DateField(null=True, blank=True)
 
@@ -282,6 +294,24 @@ class LibraryEntry(models.Model):
             ),
             models.CheckConstraint(condition=Q(progress__lte=100), name="progress_max_100"),
         ]
+        indexes = [models.Index(fields=["user", "-activity_at"], name="entry_user_activity")]
+
+    def note_activity(self, before=None):
+        """Updates `activity` after a change. `before` is (status, rating, review) as they were, None for a new entry."""
+        old_status, old_rating, old_review = before or (None, None, "")
+        if self.review and self.review != old_review:
+            activity = self.Activity.REVIEWED
+        elif self.rating and self.rating != old_rating:
+            activity = self.Activity.RATED
+        elif self.status == self.Status.COMPLETED and old_status != self.Status.COMPLETED:
+            activity = self.Activity.FINISHED
+        elif before is None:
+            activity = self.Activity.ADDED
+        else:
+            return False
+        self.activity = activity
+        self.activity_at = timezone.now()
+        return True
 
     def clean(self):
         # Runs in forms and the admin, not on save(). The API must enforce it too.
@@ -328,3 +358,37 @@ class ReviewLike(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["entry", "user"], name="unique_like_per_review"),
         ]
+
+
+class Friendship(models.Model):
+    """A friend request, and once accepted, a friendship. One row per pair, whatever the direction.
+
+    Declining or cancelling a request, and removing a friend, delete the row.
+    """
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        ACCEPTED = "accepted", "Accepted"
+
+    requester = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="sent_friend_requests"
+    )
+    addressee = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="received_friend_requests"
+    )
+    status = models.CharField(max_length=10, choices=Status, default=Status.PENDING)
+    created_at = models.DateTimeField(auto_now_add=True)
+    accepted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=~Q(requester=models.F("addressee")), name="no_self_friendship"),
+            # (alice, bob) and (bob, alice) are the same pair, so the second one is refused by the database.
+            models.UniqueConstraint(
+                Least("requester", "addressee"), Greatest("requester", "addressee"),
+                name="unique_friendship_pair",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.requester} -> {self.addressee} ({self.status})"

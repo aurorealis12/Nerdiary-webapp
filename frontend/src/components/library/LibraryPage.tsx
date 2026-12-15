@@ -11,6 +11,7 @@ import { EntryCard } from './EntryCard'
 import { EntryEditorDialog } from './EntryEditorDialog'
 import { ListsPanel, type Section } from './ListsPanel'
 import { TagManagerDialog } from './TagManagerDialog'
+import { SendToFriendsDialog } from '@/components/social/SendToFriendsDialog'
 import {
   MEDIA_TYPE_ORDER,
   OWNERSHIP_LABELS,
@@ -51,6 +52,7 @@ export const LibraryPage = ({ onSelectMedia }: LibraryPageProps) => {
   const [view, setView] = useState<'compact' | 'expanded'>(readView)
 
   const [editing, setEditing] = useState<LibraryEntry | null>(null)
+  const [sending, setSending] = useState<LibraryEntry | null>(null)
   const [tagsOpen, setTagsOpen] = useState(false)
   const [creatingWork, setCreatingWork] = useState(false)
   // A work that was just added by the user, waiting for its library entry.
@@ -305,12 +307,21 @@ export const LibraryPage = ({ onSelectMedia }: LibraryPageProps) => {
                   view={view}
                   onOpen={onSelectMedia}
                   onEdit={setEditing}
+                  onSend={setSending}
                 />
               ))}
             </ul>
           )}
         </section>
       </div>
+
+      {sending && (
+        <SendToFriendsDialog
+          workId={sending.work}
+          workTitle={sending.work_detail.title}
+          onClose={() => setSending(null)}
+        />
+      )}
 
       {editing && (
         <EntryEditorDialog
