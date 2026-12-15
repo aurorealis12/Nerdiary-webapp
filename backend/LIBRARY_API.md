@@ -16,7 +16,7 @@ Log in as described in `AUTH_API.md`. Interactive docs: `/api/docs/`. Friends ar
 | GET, PATCH, PUT, DELETE | `/api/library/{id}/` | owner | One of your entries |
 | GET | `/api/users/?search=` | logged in | Usernames, photos and your `relation` to each user (see `SOCIAL_API.md`) |
 | GET | `/api/users/{username}/` | logged in | Public profile, see below |
-| GET | `/api/users/{username}/library/` | logged in | Read-only. Same filters as your library |
+| GET | `/api/users/{username}/library/` | logged in | Read-only, without entries on hidden lists. Same filters as your library |
 | GET, POST | `/api/lists/` | logged in | Your lists, with `entry_count` (not paginated) |
 | GET, PATCH, PUT, DELETE | `/api/lists/{id}/` | owner | One of your lists. Deleting it keeps the entries |
 | GET | `/api/users/{username}/lists/` | logged in | The lists that user has not hidden |
@@ -96,9 +96,11 @@ An entry has `lists` (ids, only your own can be assigned) and read-only `list_na
 unique per user ignoring case, at most 50 characters, and a user can have 50 lists.
 
 A list has `is_public` (default `true`). Set it to `false` to hide the list: other users do not see
-it in `/api/users/{username}/lists/`, do not see its name in `lists` / `list_names` of your
-entries (also in profiles), and cannot filter your library by it. Tag names are still visible to
-anyone who can see your library.
+it in `/api/users/{username}/lists/` and cannot filter your library by it. The entries on a hidden
+list are hidden from other users too, even when they are also on a public list: they are left out
+of `/api/users/{username}/library/`, of your profile (statistics, recent activity and reviews),
+of the reviews of the work, of the friends' feed and of `/api/works/{id}/friends/`. You still see
+all of them. Tag names are visible to anyone who can see the entry.
 
 ## Your own works
 

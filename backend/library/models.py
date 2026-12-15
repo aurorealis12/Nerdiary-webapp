@@ -322,6 +322,15 @@ class LibraryEntry(models.Model):
             raise ValidationError("Nie możesz dodać do swojej biblioteki cudzego własnego dzieła.")
 
 
+def visible_to(entries, viewer):
+    """Library entries as `viewer` may see them: other people never see what is on a hidden list.
+
+    An entry on a hidden list is hidden even when it is also on a public one.
+    """
+    on_hidden_list = UserList.objects.filter(entries=models.OuterRef("pk"), is_public=False)
+    return entries.filter(Q(user_id=viewer.id) | ~models.Exists(on_hidden_list))
+
+
 class Recommendation(models.Model):
     """Stays in the recipient's inbox until explicitly deleted."""
 

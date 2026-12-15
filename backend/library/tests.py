@@ -1131,13 +1131,21 @@ class ListVisibilityTests(BaseTests):
         super().setUp()
         self.public = UserList.objects.create(owner=self.bob, name="Ulubione")
         self.hidden = UserList.objects.create(owner=self.bob, name="Wstydliwe", is_public=False)
-        self.entry = LibraryEntry.objects.create(user=self.bob, work=self.catalogue)
-        self.entry.lists.add(self.public, self.hidden)
+        # On a hidden list (and a public one): only bob may see it.
+        self.secret = LibraryEntry.objects.create(user=self.bob, work=self.catalogue, review="Tajne")
+        self.secret.lists.add(self.public, self.hidden)
+        self.shown = LibraryEntry.objects.create(
+            user=self.bob, work=Work.objects.create(title="Shown", media_type="movie"), review="Jawne"
+        )
+        self.shown.lists.add(self.public)
         self.library = reverse("user-library", args=["bob"])
 
     def entries(self, user, **params):
         self.client.force_authenticate(user)
         return self.client.get(self.library, params).data["results"]
+
+    def ids(self, user, **params):
+        return sorted(entry["id"] for entry in self.entries(user, **params))
 
     def test_lists_are_public_by_default_and_can_be_hidden(self):
         self.login(self.alice)
@@ -1147,17 +1155,18 @@ class ListVisibilityTests(BaseTests):
         detail = reverse("userlist-detail", args=[created.data["id"]])
         self.assertFalse(self.client.patch(detail, {"is_public": False}, format="json").data["is_public"])
 
-    def test_owner_sees_all_list_names_but_others_only_public(self):
-        owner_view = self.entries(self.bob)[0]
+    def test_others_do_not_see_entries_on_hidden_lists(self):
+        self.assertEqual(self.ids(self.bob), sorted([self.secret.id, self.shown.id]))
+        owner_view = next(entry for entry in self.entries(self.bob) if entry["id"] == self.secret.id)
         self.assertEqual(sorted(owner_view["list_names"]), ["Ulubione", "Wstydliwe"])
-        other_view = self.entries(self.alice)[0]
-        self.assertEqual(other_view["list_names"], ["Ulubione"])
-        self.assertEqual(other_view["lists"], [self.public.id])
+        other_view = self.entries(self.alice)
+        self.assertEqual([entry["id"] for entry in other_view], [self.shown.id])
+        self.assertEqual(other_view[0]["list_names"], ["Ulubione"])
 
     def test_hidden_list_cannot_be_used_as_a_filter_by_others(self):
-        self.assertEqual(len(self.entries(self.alice, list=self.public.id)), 1)
+        self.assertEqual(self.ids(self.alice, list=self.public.id), [self.shown.id])
         self.assertEqual(self.entries(self.alice, list=self.hidden.id), [])
-        self.assertEqual(len(self.entries(self.bob, list=self.hidden.id)), 1)
+        self.assertEqual(self.ids(self.bob, list=self.hidden.id), [self.secret.id])
 
     def test_public_lists_endpoint(self):
         url = reverse("user-public-lists", args=["bob"])
@@ -1168,10 +1177,23 @@ class ListVisibilityTests(BaseTests):
         self.client.force_authenticate(None)
         self.assertEqual(self.client.get(url).status_code, 403)
 
-    def test_profile_hides_the_hidden_lists_too(self):
+    def test_profile_leaves_out_hidden_entries_for_others(self):
+        url = reverse("user-profile", args=["bob"])
         self.login(self.alice)
-        data = self.client.get(reverse("user-profile", args=["bob"])).data
-        self.assertEqual(data["recent_activity"][0]["list_names"], ["Ulubione"])
+        data = self.client.get(url).data
+        self.assertEqual((data["library_size"], data["counts_by_type"]["book"]), (1, 0))
+        self.assertEqual([entry["id"] for entry in data["recent_activity"]], [self.shown.id])
+        self.assertEqual([entry["id"] for entry in data["recent_reviews"]], [self.shown.id])
+        self.login(self.bob)
+        self.assertEqual(self.client.get(url).data["library_size"], 2)
+
+    def test_reviews_on_hidden_lists_are_only_for_their_author(self):
+        url = reverse("work-reviews", args=[self.catalogue.id])
+        self.login(self.alice)
+        self.assertEqual(self.client.get(url).data["count"], 0)
+        self.assertEqual(self.client.post(reverse("review-like", args=[self.secret.id])).status_code, 404)
+        self.login(self.bob)
+        self.assertEqual([item["id"] for item in self.client.get(url).data["results"]], [self.secret.id])
 
 
 class EntryWorkSummaryTests(BaseTests):
