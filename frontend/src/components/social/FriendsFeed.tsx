@@ -88,7 +88,9 @@ export const FriendsFeed = ({ onSelectMedia, onOpenProfile }: FriendsFeedProps) 
           <ul className="flex flex-col gap-2.5">
             {items.map((item) => {
               const work = item.work_detail
-              const label = ACTIVITY_LABELS[item.activity]
+              // A rating that was taken back later: what is left is the work in the library.
+              const activity = item.activity === 'rated' && !item.rating ? 'added' : item.activity
+              const label = ACTIVITY_LABELS[activity]
               const Icon = label.icon
               return (
                 <li key={item.id} className="flex gap-3 rounded-lg border border-[#D5C5B2] bg-[#FAF6F0] p-2.5">
@@ -113,7 +115,7 @@ export const FriendsFeed = ({ onSelectMedia, onOpenProfile }: FriendsFeedProps) 
                       <span className="inline-flex items-center gap-1 rounded bg-[#E8DEC8] px-1.5 py-0.5 text-[11px] font-semibold text-[#6B4423]">
                         <Icon className="h-3 w-3" />
                         {label.text}
-                        {item.activity === 'rated' && item.rating ? ` ${item.rating}/5` : ''}
+                        {activity === 'rated' ? ` ${item.rating}/5` : ''}
                       </span>
                       <span>{timeAgo(item.activity_at)}</span>
                     </div>

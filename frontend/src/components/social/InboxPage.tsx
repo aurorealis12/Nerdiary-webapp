@@ -5,14 +5,7 @@ import { libraryApi, type Recommendation } from '@/api/library'
 import { notifySocialChanged } from '@/api/social'
 import { WorkCover, MEDIA_TYPE_LABELS } from '@/components/media/WorkCover'
 import { describeApiError } from '@/utils/apiError'
-
-// 1 polecenie, 2 polecenia, 5 poleceń, 22 polecenia
-const recommendationsLabel = (count: number) => {
-  if (count === 1) return 'polecenie'
-  const lastDigit = count % 10
-  const lastTwo = count % 100
-  return lastDigit >= 2 && lastDigit <= 4 && (lastTwo < 12 || lastTwo > 14) ? 'polecenia' : 'poleceń'
-}
+import { plural } from '@/utils/text'
 
 const formatDate = (iso: string) =>
   new Date(iso).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' })
@@ -134,7 +127,7 @@ export const InboxPage = ({ onSelectMedia, onOpenProfile }: InboxPageProps) => {
       ) : (
         <>
           <p className="text-xs text-[#7D6149]">
-            {total} {recommendationsLabel(total)}
+            {total} {plural(total, 'polecenie', 'polecenia', 'poleceń')}
           </p>
           <ul className="flex flex-col gap-3">
             {items.map((item) => {
