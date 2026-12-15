@@ -110,6 +110,8 @@ class MusicDetails(models.Model):
     work = models.OneToOneField(Work, on_delete=models.CASCADE, primary_key=True, related_name="music")
     kind = models.CharField(max_length=12, choices=Kind, default=Kind.ALBUM)
     label = models.CharField(max_length=255, blank=True)
+    # MusicBrainz id of the release group, set by `import_albums`. It stops the same album from being added twice.
+    musicbrainz_id = models.UUIDField(null=True, blank=True, unique=True, editable=False)
 
     class Meta:
         verbose_name_plural = "music details"

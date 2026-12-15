@@ -1,23 +1,76 @@
+"""Imports albums from a MusicBrainz "release" JSON dump (one JSON object per line).
+
+The dump is read as a stream, line by line, and can stay compressed (.gz, .bz2, .xz), so a
+huge file never has to fit in memory or be unpacked first. Only the core data of MusicBrainz is
+used (CC0): titles, artists, dates, labels, tracks and the curated genres. User supplied
+annotations and tags are not imported, and the covers are optional. See MUSIC_IMPORT.md.
+"""
+
+import bz2
+import gzip
+import io
 import json
+import lzma
+import re
+import time
+import uuid
+from collections import Counter, OrderedDict
 from datetime import date
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.parse import urlparse
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from django.core.files.base import ContentFile
-from django.core.management.base import BaseCommand
-from django.db import IntegrityError, transaction
+from django.core.management.base import BaseCommand, CommandError
+from django.db import DatabaseError, reset_queries, transaction
+from django.db.models import Q
 from django.utils.text import slugify
+from PIL import Image, UnidentifiedImageError
 
 from library.models import Credit, Genre, MusicDetails, Person, Track, Work
 
+# Limits that protect the memory, the database and the disk from strange records.
+MAX_LINE_CHARS = 5_000_000
+MAX_TRACKS = 300
+MAX_ARTISTS = 10
+MAX_GENRES = 10
+MAX_COVER_BYTES = 5 * 1024 * 1024  # the same limit as for covers sent through the API
+MAX_COVER_SIDE = 5000  # pixels
+PERSON_CACHE_SIZE = 5000
+MAX_CONSECUTIVE_FAILURES = 20
+PROGRESS_EVERY = 5000
+RESET_QUERIES_EVERY = 500
+
+USER_AGENT = "Nerdiary/1.0 (+https://github.com/aurorealis12/Nerdiary-webapp)"
+COVER_IMAGE_FORMATS = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}
+
+# Control characters, among them NUL, which PostgreSQL refuses in text. Tab and newline stay.
+CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+def clean(value, limit: int) -> str:
+    """A safe, trimmed string that fits the column, or an empty one for anything else."""
+    if not isinstance(value, str):
+        return ""
+    return CONTROL_CHARS.sub("", value).strip()[:limit]
+
+
+def parse_uuid(value) -> str | None:
+    """The identifier in the canonical form, or None. It ends up in a URL, so it must be a UUID."""
+    if not isinstance(value, str):
+        return None
+    try:
+        return str(uuid.UUID(value.strip()))
+    except ValueError:
+        return None
+
 
 def parse_release_date(raw_date):
-    """Konwertuje 'YYYY-MM-DD', 'YYYY-MM' lub 'YYYY' na obiekt date albo None."""
+    """Turns 'YYYY-MM-DD', 'YYYY-MM' or 'YYYY' into a date, or None."""
     if not raw_date or not isinstance(raw_date, str):
         return None
-    raw_date = raw_date.strip()
-    parts = raw_date.split("-")
+    parts = raw_date.strip().split("-")
     try:
         if len(parts) == 3:
             return date(int(parts[0]), int(parts[1]), int(parts[2]))
@@ -31,425 +84,444 @@ def parse_release_date(raw_date):
 
 
 def extract_label_name(item: dict) -> str:
-    """Wyciąga nazwę wydawnictwa z 'label-info' lub zapasowych pól."""
-    label_info = item.get("label-info") or []
+    label_info = item.get("label-info")
     if isinstance(label_info, list):
         for info in label_info:
-            if isinstance(info, dict) and isinstance(info.get("label"), dict):
-                name = (info["label"].get("name") or "").strip()
+            label = info.get("label") if isinstance(info, dict) else None
+            if isinstance(label, dict):
+                name = clean(label.get("name"), 255)
                 if name:
                     return name
-
-    if isinstance(item.get("label"), str):
-        name = item["label"].strip()
-        if name:
-            return name
-    if isinstance(item.get("label"), dict):
-        name = (item["label"].get("name") or "").strip()
-        if name:
-            return name
-
-    return ""
+    label = item.get("label")
+    if isinstance(label, dict):
+        return clean(label.get("name"), 255)
+    return clean(label, 255)
 
 
 def map_music_kind(item: dict) -> str:
-    """Mapuje typ wydania z MusicBrainz na MusicDetails.Kind."""
-    rg = item.get("release-group") if isinstance(item.get("release-group"), dict) else {}
-    raw_primary = (rg.get("primary-type") or item.get("kind") or "").strip().lower()
-    secondary_types = {
-        str(t).strip().lower()
-        for t in (rg.get("secondary-types") or [])
-        if t is not None
+    """Maps the type of a release in MusicBrainz to MusicDetails.Kind."""
+    group = item.get("release-group") if isinstance(item.get("release-group"), dict) else {}
+    primary = clean(group.get("primary-type") or item.get("kind"), 50).lower()
+    secondary = {
+        clean(value, 50).lower()
+        for value in (group.get("secondary-types") if isinstance(group.get("secondary-types"), list) else [])
     }
 
-    if "live" in secondary_types or raw_primary == "live":
-        return MusicDetails.Kind.LIVE
-    if "compilation" in secondary_types or raw_primary == "compilation":
-        return MusicDetails.Kind.COMPILATION
-    if "soundtrack" in secondary_types or raw_primary == "soundtrack":
-        return MusicDetails.Kind.SOUNDTRACK
-
-    mapping = {
+    for kind in (MusicDetails.Kind.LIVE, MusicDetails.Kind.COMPILATION, MusicDetails.Kind.SOUNDTRACK):
+        if kind in secondary or primary == kind:
+            return kind
+    return {
         "album": MusicDetails.Kind.ALBUM,
         "ep": MusicDetails.Kind.EP,
         "single": MusicDetails.Kind.SINGLE,
-    }
-    return mapping.get(raw_primary, MusicDetails.Kind.ALBUM)
+    }.get(primary, MusicDetails.Kind.ALBUM)
 
 
 def extract_artist_names(item: dict) -> list[str]:
-    """Wyciąga nazwy wykonawców z 'artist-credit'."""
-    names = []
-    seen = set()
-    credits = item.get("artist-credit") or []
-    if isinstance(credits, list):
-        for entry in credits:
-            if not isinstance(entry, dict):
-                continue
-            artist = entry.get("artist") if isinstance(entry.get("artist"), dict) else {}
-            name = (artist.get("name") or entry.get("name") or "").strip()
-            if name and name not in seen:
-                seen.add(name)
-                names.append(name[:255])
+    names: list[str] = []
+    credits = item.get("artist-credit")
+    if not isinstance(credits, list):
+        return names
+    for entry in credits:
+        if not isinstance(entry, dict):
+            continue
+        artist = entry.get("artist") if isinstance(entry.get("artist"), dict) else {}
+        name = clean(artist.get("name") or entry.get("name"), 255)
+        if name and name.lower() not in [existing.lower() for existing in names]:
+            names.append(name)
+            if len(names) >= MAX_ARTISTS:
+                break
     return names
 
 
-def extract_genre_names(item: dict, max_items: int = 10) -> list[str]:
-    """Wyciąga nazwy gatunków/tagów z 'genres', 'tags' lub 'release-group'."""
-    sources = []
-    for key in ("genres", "tags"):
-        val = item.get(key)
-        if isinstance(val, list):
-            sources.append(val)
-
-    rg = item.get("release-group")
-    if isinstance(rg, dict):
-        for key in ("genres", "tags"):
-            val = rg.get(key)
-            if isinstance(val, list):
-                sources.append(val)
+def extract_genre_names(item: dict) -> list[str]:
+    """Only the `genres` field, which is a curated list. Free tags ("seen live") are ignored."""
+    sources = [item.get("genres")]
+    group = item.get("release-group")
+    if isinstance(group, dict):
+        sources.append(group.get("genres"))
 
     names: list[str] = []
-    seen_lower: set[str] = set()
-
     for entries in sources:
+        if not isinstance(entries, list):
+            continue
         for entry in entries:
-            if isinstance(entry, dict):
-                raw_name = (entry.get("name") or "").strip()
-            elif isinstance(entry, str):
-                raw_name = entry.strip()
-            else:
-                raw_name = ""
-
-            if not raw_name:
-                continue
-
-            cleaned = raw_name[:255]
-            key_lower = cleaned.lower()
-            if key_lower not in seen_lower:
-                seen_lower.add(key_lower)
-                names.append(cleaned.capitalize() if cleaned.islower() else cleaned)
-                if len(names) >= max_items:
+            name = clean(entry.get("name") if isinstance(entry, dict) else entry, 255)
+            if name and name.lower() not in [existing.lower() for existing in names]:
+                names.append(name.capitalize() if name.islower() else name)
+                if len(names) >= MAX_GENRES:
                     return names
-
     return names
 
 
 def extract_tracks(item: dict) -> list[tuple[int, str, int | None]]:
-    """
-    Zwraca listę krotek (number, title, duration_seconds) dla wszystkich nośników.
-    Numeracja ścieżek jest ciągła (1..N), zgodnie z komentarzem w modelu Track.
-    """
-    tracks_out = []
-    media = item.get("media") or []
+    """(number, title, seconds) of every track. Discs continue the numbering (1..N)."""
+    tracks: list[tuple[int, str, int | None]] = []
+    media = item.get("media")
     if not isinstance(media, list):
-        return tracks_out
+        return tracks
 
-    next_num = 1
+    next_number = 1
     for medium in media:
-        if not isinstance(medium, dict):
+        raw_tracks = medium.get("tracks") if isinstance(medium, dict) else None
+        if not isinstance(raw_tracks, list):
             continue
-        raw_tracks = medium.get("tracks")
-        if not isinstance(raw_tracks, list) or not raw_tracks:
-            continue
-
-        for tr in raw_tracks:
-            if not isinstance(tr, dict):
+        for track in raw_tracks:
+            if not isinstance(track, dict):
                 continue
-            title = (tr.get("title") or "").strip()[:255]
+            title = clean(track.get("title"), 255)
             if not title:
                 continue
+            if len(tracks) >= MAX_TRACKS:
+                return tracks
 
-            pos = tr.get("position")
-            if isinstance(pos, int) and pos > 0 and pos >= next_num:
-                num = pos
-            else:
-                num = next_num
-            next_num = num + 1
+            position = track.get("position")
+            number = position if isinstance(position, int) and position >= next_number else next_number
+            next_number = number + 1
 
-            length_ms = tr.get("length")
-            if length_ms is None and isinstance(tr.get("recording"), dict):
-                length_ms = tr["recording"].get("length")
-
-            duration_seconds = None
-            if isinstance(length_ms, (int, float)) and length_ms >= 0:
-                duration_seconds = int(round(length_ms / 1000))
-
-            tracks_out.append((num, title, duration_seconds))
-
-    return tracks_out
+            length = track.get("length")
+            if length is None and isinstance(track.get("recording"), dict):
+                length = track["recording"].get("length")
+            seconds = None
+            if isinstance(length, (int, float)) and not isinstance(length, bool) and length >= 0:
+                seconds = int(round(length / 1000))
+            tracks.append((number, title, seconds))
+    return tracks
 
 
-def build_cover_filename(title: str, mbid: str, ext: str) -> str:
-    """Tworzy bezpieczną nazwę pliku okładki na podstawie tytułu albumu."""
-    base_slug = slugify(title or "")[:80] or "album"
-    short_id = (mbid or "")[:8].strip("-")
-    if short_id:
-        return f"{base_slug}-{short_id}.{ext}"
-    return f"{base_slug}.{ext}"
+def open_text(path: Path):
+    opener = {".gz": gzip.open, ".bz2": bz2.open, ".xz": lzma.open}.get(path.suffix.lower(), open)
+    return opener(path, "rt", encoding="utf-8", errors="replace")
 
 
-def fetch_image_bytes(url: str, timeout: float = 5.0) -> tuple[bytes | None, str, str, bool]:
-    """
-    Pobiera bajty obrazka z podanego URL.
-    Zwraca (dane, content_type, komunikat, czy_404).
-    """
-    req = Request(
-        url,
-        headers={
-            "User-Agent": "Nerdiary/1.0 (https://github.com/nerdiary)",
-            "Accept": "image/*",
-        },
+def read_lines(handle):
+    """Yields (line number, text). A line longer than the limit gives None and is skipped."""
+    number = 0
+    while True:
+        text = handle.readline(MAX_LINE_CHARS + 1)
+        if not text:
+            return
+        number += 1
+        if len(text) > MAX_LINE_CHARS and not text.endswith("\n"):
+            while True:  # throw the rest of the line away without holding it in memory
+                rest = handle.readline(1_000_000)
+                if not rest or rest.endswith("\n"):
+                    break
+            yield number, None
+            continue
+        yield number, text
+
+
+class PersonResolver:
+    """Finds or creates a person by name. Keeps only a few thousand ids, not every person."""
+
+    def __init__(self, size: int = PERSON_CACHE_SIZE):
+        self.size = size
+        self.cache: OrderedDict[str, int] = OrderedDict()
+
+    def clear(self):
+        self.cache.clear()
+
+    def get(self, name: str, create: bool = True) -> int | None:
+        key = name.lower()
+        if key in self.cache:
+            self.cache.move_to_end(key)
+            return self.cache[key]
+
+        # Imported artists have the whole name in first_name, people added by hand have it split.
+        first, _, last = name.rpartition(" ")
+        query = Q(first_name__iexact=name, last_name="")
+        if first:
+            query |= Q(first_name__iexact=first, last_name__iexact=last)
+        person_id = Person.objects.filter(query).order_by("id").values_list("id", flat=True).first()
+        if person_id is None and create:
+            person_id = Person.objects.create(first_name=name, last_name="").id
+        if person_id is not None:
+            self.cache[key] = person_id
+            if len(self.cache) > self.size:
+                self.cache.popitem(last=False)
+        return person_id
+
+
+class GenreResolver:
+    def __init__(self):
+        self.cache: dict[str, int] = {}
+
+    def clear(self):
+        self.cache.clear()
+
+    def get(self, name: str) -> int:
+        key = name.lower()
+        if key not in self.cache:
+            genre_id = Genre.objects.filter(name__iexact=name).values_list("id", flat=True).first()
+            self.cache[key] = genre_id or Genre.objects.create(name=name).id
+        return self.cache[key]
+
+
+def is_allowed_cover_url(url: str) -> bool:
+    """Covers come only from the Cover Art Archive and the Internet Archive, over https."""
+    parts = urlparse(url)
+    host = (parts.hostname or "").lower()
+    return parts.scheme == "https" and (
+        host == "coverartarchive.org" or host == "archive.org" or host.endswith(".archive.org")
     )
+
+
+class SafeRedirects(HTTPRedirectHandler):
+    """The archive redirects to its storage servers. Any other address is refused."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not is_allowed_cover_url(newurl):
+            raise URLError(f"redirect to an address that is not allowed: {newurl}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def fetch_image_bytes(url: str, timeout: float) -> tuple[bytes | None, str, bool]:
+    """(data, problem, not_found). The answer is read only up to the size limit."""
+    request = Request(url, headers={"User-Agent": USER_AGENT, "Accept": "image/*"})
     try:
-        with urlopen(req, timeout=timeout) as resp:
-            content_type = (resp.headers.get("Content-Type") or "").lower()
-            if content_type and not content_type.startswith("image/"):
-                return None, "", f"nieoczekiwany Content-Type: {content_type}", False
-            data = resp.read()
-            if not data:
-                return None, "", "pusta odpowiedź z Cover Art Archive", False
-            return data, content_type, "", False
-    except HTTPError as e:
-        is_not_found = e.code == 404
-        return None, "", f"HTTP {e.code} dla {url}", is_not_found
-    except (URLError, TimeoutError, OSError) as e:
-        return None, "", f"błąd sieci/timeout dla {url}: {e}", False
+        with build_opener(SafeRedirects).open(request, timeout=timeout) as response:
+            data = response.read(MAX_COVER_BYTES + 1)
+    except HTTPError as error:
+        return None, f"HTTP {error.code}", error.code == 404
+    except (URLError, TimeoutError, OSError) as error:
+        return None, f"network error: {error}", False
+    if not data:
+        return None, "empty answer", False
+    if len(data) > MAX_COVER_BYTES:
+        return None, "the image is too large", False
+    return data, "", False
 
 
-def attach_cover_from_caa(
-    work: Work,
-    mbid: str,
-    release_group_mbid: str = "",
-    title: str = "",
-    timeout: float = 5.0,
-) -> tuple[bool, str, bool]:
-    """
-    Próbuje pobrać okładkę z Cover Art Archive (najpierw release, potem release-group).
-    Zwraca (czy_sukces, opis_błędu, czy_tylko_brak_okładki_404).
-    """
-    candidates = []
-    if mbid:
-        candidates.append(f"https://coverartarchive.org/release/{mbid}/front-500")
-    if release_group_mbid and release_group_mbid != mbid:
-        candidates.append(f"https://coverartarchive.org/release-group/{release_group_mbid}/front-500")
+def detect_image_extension(data: bytes) -> str | None:
+    """'jpg', 'png' or 'webp' for a real, reasonably sized image, otherwise None."""
+    try:
+        with Image.open(io.BytesIO(data)) as image:
+            extension = COVER_IMAGE_FORMATS.get(image.format or "")
+            if extension is None or max(image.size) > MAX_COVER_SIDE:
+                return None
+            image.verify()
+            return extension
+    except (UnidentifiedImageError, OSError, SyntaxError, ValueError, Image.DecompressionBombError):
+        return None
 
-    if not candidates:
-        return False, "brak MBID", True
 
-    last_reason = ""
-    all_404 = True
+def attach_cover(work: Work, release_id: str | None, group_id: str | None, timeout: float):
+    """Tries the release first and then its group. Returns ('saved' | 'missing' | 'error', problem)."""
+    urls = []
+    if release_id:
+        urls.append(f"https://coverartarchive.org/release/{release_id}/front-500")
+    if group_id and group_id != release_id:
+        urls.append(f"https://coverartarchive.org/release-group/{group_id}/front-500")
 
-    for url in candidates:
-        data, content_type, reason, is_404 = fetch_image_bytes(url, timeout=timeout)
-        if not is_404:
-            all_404 = False
-
-        if data:
-            ext = "png" if "png" in content_type else "jpg"
-            filename = build_cover_filename(title or work.title, mbid or release_group_mbid, ext)
-            try:
-                work.cover.save(filename, ContentFile(data), save=True)
-                return True, "", False
-            except OSError as e:
-                return False, f"błąd zapisu pliku okładki: {e}", False
-
-        last_reason = reason
-
-    return False, last_reason, all_404
+    problem, only_missing = "no identifier", True
+    for url in urls:
+        data, problem, not_found = fetch_image_bytes(url, timeout)
+        only_missing = only_missing and not_found
+        if data is None:
+            continue
+        extension = detect_image_extension(data)
+        if extension is None:
+            only_missing = False
+            problem = "not a usable image"
+            continue
+        name = f"{slugify(work.title)[:80] or 'album'}-{(release_id or group_id or '')[:8]}.{extension}"
+        try:
+            work.cover.save(name, ContentFile(data), save=False)
+            work.save(update_fields=["cover"])
+        except OSError as error:
+            return "error", f"could not save the file: {error}"
+        return "saved", ""
+    return ("missing", problem) if only_missing else ("error", problem)
 
 
 class Command(BaseCommand):
-    help = "Importuje wydania muzyczne ('release' JSONL) do Work, MusicDetails, Track, Person, Credit i Genre"
+    help = (
+        "Imports albums from a MusicBrainz 'release' JSON dump (JSON lines, may be .gz, .bz2 or .xz). "
+        "One album is added per release group; repeating the import adds nothing new."
+    )
 
     def add_arguments(self, parser):
-        parser.add_argument("file_path", type=str, help="Ścieżka do pliku JSONL z release")
+        parser.add_argument("file_path", type=str, help="Path to the JSON lines file with releases")
+        parser.add_argument("--limit", type=int, default=0, help="Stop after this many new albums (0 = no limit)")
         parser.add_argument(
-            "--limit",
-            type=int,
-            default=0,
-            help="Maksymalna liczba nowych albumów do dodania (0 = bez limitu)",
+            "--kinds",
+            default="",
+            help="Only these kinds, separated by commas, e.g. album,ep. Possible: "
+            + ", ".join(MusicDetails.Kind.values),
         )
+        parser.add_argument("--only-with-genres", action="store_true", help="Skip releases without a genre")
+        parser.add_argument("--include-unofficial", action="store_true", help="Also import bootlegs and promos")
+        parser.add_argument("--skip-tracks", action="store_true", help="Do not import tracks (smaller and faster)")
+        parser.add_argument("--dry-run", action="store_true", help="Read the file and count, but write nothing")
         parser.add_argument(
-            "--fetch-cover",
-            action="store_true",
-            default=False,
-            help="Pobiera okładkę z Cover Art Archive dla każdego zaimportowanego release",
+            "--fetch-cover", action="store_true", help="Download covers from the Cover Art Archive (see MUSIC_IMPORT.md)"
         )
+        parser.add_argument("--cover-timeout", type=float, default=5.0, help="Seconds for one cover")
         parser.add_argument(
-            "--cover-timeout",
-            type=float,
-            default=5.0,
-            help="Limit czasu (w sekundach) na pobranie pojedynczej okładki",
+            "--cover-delay", type=float, default=0.5, help="Seconds to wait after each cover, to be polite"
         )
-        parser.add_argument(
-            "--skip-tracks",
-            action="store_true",
-            default=False,
-            help="Nie importuje ścieżek (Track), przyspiesza import dużych dumpów",
-        )
-
-    def _iter_records(self, path: Path):
-        with path.open("r", encoding="utf-8") as f:
-            for line_num, line in enumerate(f, start=1):
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    item = json.loads(line)
-                except json.JSONDecodeError as e:
-                    self.stderr.write(
-                        self.style.WARNING(f"Pominięto błędny JSON w linii {line_num}: {e}")
-                    )
-                    continue
-                if isinstance(item, dict):
-                    yield item
 
     def handle(self, *args, **options):
         path = Path(options["file_path"])
-        limit = options["limit"]
-        fetch_cover = options["fetch_cover"]
-        cover_timeout = max(0.5, float(options["cover_timeout"]))
-        skip_tracks = options["skip_tracks"]
+        if not path.is_file():
+            raise CommandError(f"File not found: {path}")
 
-        if not path.exists():
-            self.stderr.write(self.style.ERROR(f"Nie znaleziono pliku: {path}"))
-            return
+        kinds = {value.strip().lower() for value in options["kinds"].split(",") if value.strip()}
+        unknown = kinds - set(MusicDetails.Kind.values)
+        if unknown:
+            raise CommandError(f"Unknown kinds: {', '.join(sorted(unknown))}")
+        self.kinds = kinds or set(MusicDetails.Kind.values)
+        self.options = options
+        self.limit = max(0, options["limit"])
+        self.persons = PersonResolver()
+        self.genres = GenreResolver()
+        self.stats: Counter = Counter()
+        stats = self.stats
+        failures = 0
 
-        existing_keys = set(
-            Work.objects.filter(media_type=Work.MediaType.MUSIC).values_list(
-                "title", "release_date"
-            )
-        )
-        person_cache: dict[str, Person] = {}
-        for p in Person.objects.all():
-            full_name = f"{p.first_name} {p.last_name}".strip()
-            if full_name:
-                person_cache[full_name] = p
+        with open_text(path) as handle:
+            for number, text in read_lines(handle):
+                if self.limit and stats["created"] >= self.limit:
+                    break
+                stats["lines"] += 1
+                if stats["lines"] % RESET_QUERIES_EVERY == 0:
+                    reset_queries()  # with DEBUG=True Django would remember every query
+                if stats["lines"] % PROGRESS_EVERY == 0:
+                    self.stdout.write(f"  {stats['lines']} lines read, {stats['created']} new albums...")
 
-        genre_cache: dict[str, Genre] = {g.name.lower(): g for g in Genre.objects.all()}
+                item = self.parse_line(number, text)
+                if item is None:
+                    stats["invalid"] += 1
+                    continue
 
-        created_count = 0
-        skipped_count = 0
-        tracks_created = 0
-        covers_saved = 0
-        covers_missing = 0
-        covers_errors = 0
+                try:
+                    result = self.import_one(item)
+                    failures = 0
+                except DatabaseError as error:
+                    # The record is rolled back. What was cached while saving it may be gone too.
+                    self.persons.clear()
+                    self.genres.clear()
+                    failures += 1
+                    result = "failed"
+                    self.stderr.write(self.style.WARNING(f"Line {number} was not saved: {error}"))
+                    if failures >= MAX_CONSECUTIVE_FAILURES:
+                        raise CommandError("Too many failures in a row, stopping.") from error
+                stats[result] += 1
 
-        for item in self._iter_records(path):
-            if limit and created_count >= limit:
-                break
+                if result == "created" and options["fetch_cover"] and not options["dry_run"]:
+                    time.sleep(max(0.0, options["cover_delay"]))
 
-            mbid = (item.get("id") or item.get("mbid") or "").strip()[:36]
-            rg = item.get("release-group") if isinstance(item.get("release-group"), dict) else {}
-            rg_mbid = (rg.get("id") or "").strip()[:36]
-
-            title = (item.get("title") or "").strip()[:255]
-            if not title:
-                skipped_count += 1
-                continue
-
-            raw_date = (
-                item.get("date")
-                or item.get("release_date")
-                or item.get("first-release-date")
-            )
-            release_date = parse_release_date(raw_date)
-
-            dedup_key = (title, release_date)
-            if dedup_key in existing_keys:
-                skipped_count += 1
-                continue
-
-            label_name = extract_label_name(item)[:255]
-            kind = map_music_kind(item)
-            description = (item.get("annotation") or item.get("disambiguation") or "").strip()
-            artist_names = extract_artist_names(item)
-            genre_names = extract_genre_names(item)
-            tracks_data = [] if skip_tracks else extract_tracks(item)
-
-            with transaction.atomic():
-                work = Work.objects.create(
-                    title=title,
-                    original_title=title,
-                    media_type=Work.MediaType.MUSIC,
-                    release_date=release_date,
-                    description=description,
-                    tagline="",
-                    created_by=None,
-                )
-
-                music_details = MusicDetails.objects.create(
-                    work=work,
-                    kind=kind,
-                    label=label_name,
-                )
-
-                for artist_name in artist_names:
-                    person = person_cache.get(artist_name)
-                    if person is None:
-                        person = Person.objects.create(first_name=artist_name, last_name="")
-                        person_cache[artist_name] = person
-                    try:
-                        Credit.objects.create(
-                            work=work,
-                            person=person,
-                            role=Credit.Role.ARTIST,
-                        )
-                    except IntegrityError:
-                        pass
-
-                if genre_names:
-                    genre_objs = []
-                    for g_name in genre_names:
-                        g_key = g_name.lower()
-                        genre = genre_cache.get(g_key)
-                        if genre is None:
-                            genre, _ = Genre.objects.get_or_create(name=g_name)
-                            genre_cache[g_key] = genre
-                            genre_cache[genre.name.lower()] = genre
-                        genre_objs.append(genre)
-                    work.genres.add(*genre_objs)
-
-                if tracks_data:
-                    track_objs = [
-                        Track(
-                            music=music_details,
-                            number=num,
-                            title=tr_title,
-                            duration_seconds=dur,
-                        )
-                        for num, tr_title, dur in tracks_data
-                    ]
-                    Track.objects.bulk_create(track_objs, ignore_conflicts=True)
-                    tracks_created += len(track_objs)
-
-            if fetch_cover and (mbid or rg_mbid):
-                ok, reason, only_404 = attach_cover_from_caa(
-                    work,
-                    mbid=mbid,
-                    release_group_mbid=rg_mbid,
-                    title=title,
-                    timeout=cover_timeout,
-                )
-                if ok:
-                    covers_saved += 1
-                elif only_404:
-                    covers_missing += 1
-                else:
-                    covers_errors += 1
-                    self.stderr.write(self.style.WARNING(f"Błąd pobierania okładki ({reason})"))
-
-            existing_keys.add(dedup_key)
-            created_count += 1
-
+        verb = "Would add" if options["dry_run"] else "Added"
         summary = (
-            f"Zakończono import release. Dodano: {created_count}, "
-            f"pominięto: {skipped_count}, utworów (Track): {tracks_created}"
+            f"{verb} {stats['created']} albums. Skipped as duplicates: {stats['skipped']}, "
+            f"filtered out: {stats['filtered']}, invalid: {stats['invalid']}, failed: {stats['failed']}, "
+            f"tracks: {stats['tracks']}"
         )
-        if fetch_cover:
+        if options["fetch_cover"]:
             summary += (
-                f", okładki pobrane: {covers_saved}, "
-                f"brak w CAA (404): {covers_missing}, błędy: {covers_errors}"
+                f", covers saved: {stats['cover_saved']}, none in the archive: {stats['cover_missing']}, "
+                f"errors: {stats['cover_error']}"
             )
         self.stdout.write(self.style.SUCCESS(summary))
+
+    def parse_line(self, number: int, text: str | None) -> dict | None:
+        if text is None:
+            self.stderr.write(self.style.WARNING(f"Line {number} is too long and was skipped"))
+            return None
+        if not text.strip():
+            return None
+        try:
+            item = json.loads(text)
+        except (ValueError, RecursionError):
+            self.stderr.write(self.style.WARNING(f"Line {number} is not valid JSON and was skipped"))
+            return None
+        return item if isinstance(item, dict) else None
+
+    def is_duplicate(self, import_id, title, kind, artist_names) -> bool:
+        if import_id and MusicDetails.objects.filter(musicbrainz_id=import_id).exists():
+            return True
+        # An album without an id (added by hand or earlier): the same title and kind by the same artist.
+        if not artist_names:
+            return False
+        artist_id = self.persons.get(artist_names[0], create=False)
+        if artist_id is None:
+            return False
+        return Work.objects.filter(
+            media_type=Work.MediaType.MUSIC,
+            created_by__isnull=True,
+            title__iexact=title,
+            music__kind=kind,
+            credits__person_id=artist_id,
+        ).exists()
+
+    def import_one(self, item: dict) -> str:
+        """Returns 'created', 'skipped' (duplicate), 'filtered' or 'invalid'."""
+        title = clean(item.get("title"), 255)
+        if not title:
+            return "invalid"
+
+        status = item.get("status")
+        if not self.options["include_unofficial"] and isinstance(status, str):
+            if status.strip().lower() != "official":
+                return "filtered"
+
+        group = item.get("release-group") if isinstance(item.get("release-group"), dict) else {}
+        release_id = parse_uuid(item.get("id") or item.get("mbid"))
+        group_id = parse_uuid(group.get("id"))
+        import_id = group_id or release_id
+
+        kind = map_music_kind(item)
+        if kind not in self.kinds:
+            return "filtered"
+        genre_names = extract_genre_names(item)
+        if self.options["only_with_genres"] and not genre_names:
+            return "filtered"
+
+        artist_names = extract_artist_names(item)
+        if self.is_duplicate(import_id, title, kind, artist_names):
+            return "skipped"
+        if self.options["dry_run"]:
+            return "created"
+
+        # The original date of the album is better than the date of one of its releases.
+        release_date = parse_release_date(group.get("first-release-date")) or parse_release_date(
+            item.get("date") or item.get("release_date") or item.get("first-release-date")
+        )
+        tracks = [] if self.options["skip_tracks"] else extract_tracks(item)
+
+        with transaction.atomic():
+            work = Work.objects.create(
+                title=title,
+                media_type=Work.MediaType.MUSIC,
+                release_date=release_date,
+                created_by=None,
+            )
+            details = MusicDetails.objects.create(
+                work=work, kind=kind, label=extract_label_name(item), musicbrainz_id=import_id
+            )
+
+            credited: set[int] = set()
+            for name in artist_names:
+                person_id = self.persons.get(name)
+                if person_id not in credited:
+                    credited.add(person_id)
+                    Credit.objects.create(work=work, person_id=person_id, role=Credit.Role.ARTIST)
+
+            if genre_names:
+                work.genres.add(*[self.genres.get(name) for name in genre_names])
+            if tracks:
+                Track.objects.bulk_create(
+                    [
+                        Track(music=details, number=number, title=track_title, duration_seconds=seconds)
+                        for number, track_title, seconds in tracks
+                    ]
+                )
+
+        self.stats["tracks"] += len(tracks)
+        if self.options["fetch_cover"] and (release_id or group_id):
+            outcome, problem = attach_cover(work, release_id, group_id, max(0.5, self.options["cover_timeout"]))
+            self.stats[f"cover_{outcome}"] += 1
+            if outcome == "error":
+                self.stderr.write(self.style.WARNING(f"Cover of '{title}' not saved: {problem}"))
+        return "created"
