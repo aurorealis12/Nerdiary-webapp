@@ -3,7 +3,8 @@ import { Star, Bookmark, FolderHeart, Sparkles, ChevronRight, Eye, EyeOff, } fro
 import { Button } from '@/components/ui/button'
 import { worksApi, type Work } from "@/api/works";
 import { libraryApi, type LibraryEntry, type LibraryStatus } from '@/api/library'
-import { WorkCover, MEDIA_TYPE_LABELS } from '@/components/media/WorkCover'
+import { WorkCover } from '@/components/media/WorkCover'
+import { MEDIA_TYPE_LABELS } from '@/components/media/mediaTypes'
 import { FriendsFeed } from '@/components/social/FriendsFeed'
 import { worksLabel } from '@/utils/text'
 

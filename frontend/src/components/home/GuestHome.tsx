@@ -4,7 +4,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { AuthForm } from '@/components/layout/AuthForm'
 import { worksApi, type Work } from '@/api/works'
-import { WorkCover, MEDIA_TYPE_LABELS } from '@/components/media/WorkCover'
+import { WorkCover } from '@/components/media/WorkCover'
+import { MEDIA_TYPE_LABELS } from '@/components/media/mediaTypes'
 
 const INFO_SECTIONS = [
   {

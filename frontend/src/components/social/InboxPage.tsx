@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Check, Inbox, MailOpen, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { libraryApi, type Recommendation } from '@/api/library'
 import { notifySocialChanged } from '@/api/social'
-import { WorkCover, MEDIA_TYPE_LABELS } from '@/components/media/WorkCover'
+import { WorkCover } from '@/components/media/WorkCover'
+import { MEDIA_TYPE_LABELS } from '@/components/media/mediaTypes'
 import { describeApiError } from '@/utils/apiError'
 import { plural } from '@/utils/text'
 
@@ -26,7 +27,7 @@ export const InboxPage = ({ onSelectMedia, onOpenProfile }: InboxPageProps) => {
   const [added, setAdded] = useState<Set<number>>(new Set())
   const [busyId, setBusyId] = useState<number | null>(null)
 
-  const load = async (page: number) => {
+  const load = useCallback(async (page: number) => {
     setIsLoading(true)
     try {
       const data = await libraryApi.getRecommendationsPage(page, unreadOnly)
@@ -39,11 +40,11 @@ export const InboxPage = ({ onSelectMedia, onOpenProfile }: InboxPageProps) => {
     } finally {
       setIsLoading(false)
     }
-  }
+  }, [unreadOnly])
 
   useEffect(() => {
     void load(1)
-  }, [unreadOnly])
+  }, [load])
 
   const replace = (updated: Recommendation) =>
     setItems((current) => current.map((item) => (item.id === updated.id ? updated : item)))

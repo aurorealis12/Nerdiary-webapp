@@ -23,14 +23,17 @@ export const MediaTypePie = ({ counts }: MediaTypePieProps) => {
     return <p className="py-6 text-center text-sm text-[#7D6149]">Brak pozycji w bibliotece.</p>
   }
 
-  let offset = 25 // start at the top
+  // Each slice starts where the previous ones end; the first one at the top (25).
+  const offsets = slices.map((_, index) =>
+    slices.slice(0, index).reduce((start, { type }) => start - (counts[type] / total) * 100, 25)
+  )
   return (
     <div className="flex flex-wrap items-center justify-center gap-6 sm:justify-start">
       <svg viewBox="0 0 42 42" className="h-40 w-40 shrink-0" role="img" aria-label="Pozycje według typu">
         <circle cx="21" cy="21" r="15.915" fill="none" stroke="#E8DEC8" strokeWidth="6" />
-        {slices.map(({ type, color }) => {
+        {slices.map(({ type, color }, index) => {
           const length = (counts[type] / total) * 100
-          const circle = (
+          return (
             <circle
               key={type}
               cx="21"
@@ -40,11 +43,9 @@ export const MediaTypePie = ({ counts }: MediaTypePieProps) => {
               stroke={color}
               strokeWidth="6"
               strokeDasharray={`${length} ${100 - length}`}
-              strokeDashoffset={offset}
+              strokeDashoffset={offsets[index]}
             />
           )
-          offset -= length
-          return circle
         })}
       </svg>
 

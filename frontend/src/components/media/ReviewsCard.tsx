@@ -14,6 +14,8 @@ interface ReviewsCardProps {
   // Changes when the user saves their entry, so that their review shows up.
   reloadKey: number
   onWriteReview: () => void
+  // Opens the author's profile; without it the name is plain text.
+  onOpenProfile?: (username: string) => void
 }
 
 const TABS: { value: ReviewOrdering; label: string }[] = [
@@ -23,7 +25,14 @@ const TABS: { value: ReviewOrdering; label: string }[] = [
 
 const formatDate = (iso: string) => new Date(iso).toLocaleDateString('pl-PL')
 
-export const ReviewsCard = ({ workId, workTitle, loggedIn, reloadKey, onWriteReview }: ReviewsCardProps) => {
+export const ReviewsCard = ({
+  workId,
+  workTitle,
+  loggedIn,
+  reloadKey,
+  onWriteReview,
+  onOpenProfile,
+}: ReviewsCardProps) => {
   const [ordering, setOrdering] = useState<ReviewOrdering>('popular')
   const [reviews, setReviews] = useState<Review[]>([])
   const [page, setPage] = useState(1)
@@ -128,7 +137,17 @@ export const ReviewsCard = ({ workId, workTitle, loggedIn, reloadKey, onWriteRev
                         <UserAvatar username={review.user.username} avatar={review.user.avatar} className="h-8 w-8 text-xs" />
                         <div>
                           <div className="flex items-center gap-2">
-                            <span className="text-sm font-bold text-[#3B2A1E]">{review.user.username}</span>
+                            {onOpenProfile ? (
+                              <button
+                                type="button"
+                                onClick={() => onOpenProfile(review.user.username)}
+                                className="text-sm font-bold text-[#3B2A1E] hover:text-[#6B4423] hover:underline"
+                              >
+                                {review.user.username}
+                              </button>
+                            ) : (
+                              <span className="text-sm font-bold text-[#3B2A1E]">{review.user.username}</span>
+                            )}
                             {review.is_mine && (
                               <span className="rounded bg-[#E8DEC8] px-1.5 py-0.5 text-[10px] font-semibold text-[#6B4423]">
                                 Twoja recenzja

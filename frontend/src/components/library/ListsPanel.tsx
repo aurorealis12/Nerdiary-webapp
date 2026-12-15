@@ -12,7 +12,7 @@ export type Section =
   | { kind: 'status'; status: LibraryStatus }
   | { kind: 'list'; id: number }
 
-export const isSameSection = (a: Section, b: Section): boolean =>
+const isSameSection = (a: Section, b: Section): boolean =>
   a.kind === b.kind &&
   (a.kind === 'all' ||
     (a.kind === 'status' && b.kind === 'status' && a.status === b.status) ||

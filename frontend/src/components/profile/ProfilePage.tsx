@@ -1,13 +1,15 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Settings, Star } from 'lucide-react'
+import { Library, Settings, Star } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { usersApi, type UserProfile } from '@/api/users'
 import type { LibraryEntry, LibraryStatus } from '@/api/library'
 import { useAuth } from '@/contexts/AuthContext'
 import { ApiError, describeApiError } from '@/utils/apiError'
-import { WorkCover, MEDIA_TYPE_LABELS } from '@/components/media/WorkCover'
+import { WorkCover } from '@/components/media/WorkCover'
+import { MEDIA_TYPE_LABELS } from '@/components/media/mediaTypes'
 import { EditProfileDialog } from './EditProfileDialog'
 import { MediaTypePie } from './MediaTypePie'
+import { UserLibrary } from './UserLibrary'
 import { UserAvatar } from './UserAvatar'
 import { FriendButton } from '@/components/social/FriendButton'
 
@@ -59,6 +61,8 @@ export const ProfilePage = ({ username, onSelectMedia }: ProfilePageProps) => {
   const [error, setError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [editing, setEditing] = useState(false)
+  // Another user's whole library, shown in place of the activity column.
+  const [showLibrary, setShowLibrary] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -129,6 +133,18 @@ export const ProfilePage = ({ username, onSelectMedia }: ProfilePageProps) => {
             />
           )}
 
+          {!isOwn && profile.library_size > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setShowLibrary(true)}
+              className="mt-2 h-8 w-full gap-1.5 border-[#D5C5B2] bg-[#FAF6F0] text-xs font-semibold text-[#4A3525] hover:bg-[#E8DEC8]"
+            >
+              <Library className="h-3.5 w-3.5" />
+              Zobacz bibliotekę
+            </Button>
+          )}
+
           {isOwn && (
             <Button
               variant="outline"
@@ -143,81 +159,87 @@ export const ProfilePage = ({ username, onSelectMedia }: ProfilePageProps) => {
         </section>
       </aside>
 
-      {/* PRAWA KOLUMNA: AKTYWNOŚĆ, RECENZJE, STATYSTYKI */}
+      {/* PRAWA KOLUMNA: AKTYWNOŚĆ, RECENZJE, STATYSTYKI (albo cała biblioteka) */}
       <div className="flex flex-col gap-6 lg:col-span-8">
-        <Panel title="Ostatnia aktywność">
-          {profile.recent_activity.length === 0 ? (
-            <p className="py-6 text-center text-sm text-[#7D6149]">Biblioteka jest jeszcze pusta.</p>
-          ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              {profile.recent_activity.map((entry) => (
-                <article
-                  key={entry.id}
-                  onClick={() => openWork(entry)}
-                  className="group flex cursor-pointer gap-3.5 rounded-lg border border-[#D5C5B2] bg-[#FAF6F0] p-3 transition-all hover:border-[#8C5A3C] hover:shadow-xs"
-                >
-                  <Cover entry={entry} />
-                  <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                    <h3 className="truncate text-base font-bold text-[#3B2A1E] group-hover:text-[#6B4423]">
-                      {entry.work_detail.title}
-                    </h3>
-                    <p className="text-[11px] text-[#7D6149]">
-                      {MEDIA_TYPE_LABELS[entry.work_detail.media_type]} · {STATUS_LABELS[entry.status]}
-                    </p>
-                    <Rating value={entry.rating} />
-                    <p className="text-[11px] text-[#7D6149]">Dodano: {formatDate(entry.added_at)}</p>
-                    {entry.tag_names.length > 0 && (
-                      <div className="flex flex-wrap gap-1">
-                        {entry.tag_names.map((tag) => (
-                          <span key={tag} className="rounded bg-[#E8DEC8] px-1.5 py-0.5 text-[10px] text-[#6E543E]">
-                            #{tag}
-                          </span>
-                        ))}
+        {showLibrary && !isOwn ? (
+          <UserLibrary username={profile.username} onBack={() => setShowLibrary(false)} onSelectMedia={onSelectMedia} />
+        ) : (
+          <>
+            <Panel title="Ostatnia aktywność">
+              {profile.recent_activity.length === 0 ? (
+                <p className="py-6 text-center text-sm text-[#7D6149]">Biblioteka jest jeszcze pusta.</p>
+              ) : (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  {profile.recent_activity.map((entry) => (
+                    <article
+                      key={entry.id}
+                      onClick={() => openWork(entry)}
+                      className="group flex cursor-pointer gap-3.5 rounded-lg border border-[#D5C5B2] bg-[#FAF6F0] p-3 transition-all hover:border-[#8C5A3C] hover:shadow-xs"
+                    >
+                      <Cover entry={entry} />
+                      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                        <h3 className="truncate text-base font-bold text-[#3B2A1E] group-hover:text-[#6B4423]">
+                          {entry.work_detail.title}
+                        </h3>
+                        <p className="text-[11px] text-[#7D6149]">
+                          {MEDIA_TYPE_LABELS[entry.work_detail.media_type]} · {STATUS_LABELS[entry.status]}
+                        </p>
+                        <Rating value={entry.rating} />
+                        <p className="text-[11px] text-[#7D6149]">Dodano: {formatDate(entry.added_at)}</p>
+                        {entry.tag_names.length > 0 && (
+                          <div className="flex flex-wrap gap-1">
+                            {entry.tag_names.map((tag) => (
+                              <span key={tag} className="rounded bg-[#E8DEC8] px-1.5 py-0.5 text-[10px] text-[#6E543E]">
+                                #{tag}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </div>
-                    )}
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
-        </Panel>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </Panel>
 
-        <Panel title="Ostatnie recenzje">
-          {profile.recent_reviews.length === 0 ? (
-            <p className="py-6 text-center text-sm text-[#7D6149]">Brak recenzji.</p>
-          ) : (
-            <div className="space-y-4">
-              {profile.recent_reviews.map((entry) => (
-                <article
-                  key={entry.id}
-                  onClick={() => openWork(entry)}
-                  className="group flex cursor-pointer gap-3.5 rounded-lg border border-[#D5C5B2] bg-[#FAF6F0] p-3 transition-all hover:border-[#8C5A3C] hover:shadow-xs"
-                >
-                  <Cover entry={entry} />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                      <h3 className="font-bold text-[#3B2A1E] group-hover:text-[#6B4423]">
-                        {entry.work_detail.title}
-                      </h3>
-                      <span className="text-[11px] text-[#7D6149]">{formatDate(entry.added_at)}</span>
-                    </div>
-                    <div className="mt-1 flex items-center gap-2">
-                      <Rating value={entry.rating} />
-                      <span className="text-[11px] text-[#7D6149]">{STATUS_LABELS[entry.status]}</span>
-                    </div>
-                    <p className="mt-2 line-clamp-4 text-sm leading-relaxed whitespace-pre-line text-[#4A3525]">
-                      {entry.review}
-                    </p>
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
-        </Panel>
+            <Panel title="Ostatnie recenzje">
+              {profile.recent_reviews.length === 0 ? (
+                <p className="py-6 text-center text-sm text-[#7D6149]">Brak recenzji.</p>
+              ) : (
+                <div className="space-y-4">
+                  {profile.recent_reviews.map((entry) => (
+                    <article
+                      key={entry.id}
+                      onClick={() => openWork(entry)}
+                      className="group flex cursor-pointer gap-3.5 rounded-lg border border-[#D5C5B2] bg-[#FAF6F0] p-3 transition-all hover:border-[#8C5A3C] hover:shadow-xs"
+                    >
+                      <Cover entry={entry} />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                          <h3 className="font-bold text-[#3B2A1E] group-hover:text-[#6B4423]">
+                            {entry.work_detail.title}
+                          </h3>
+                          <span className="text-[11px] text-[#7D6149]">{formatDate(entry.added_at)}</span>
+                        </div>
+                        <div className="mt-1 flex items-center gap-2">
+                          <Rating value={entry.rating} />
+                          <span className="text-[11px] text-[#7D6149]">{STATUS_LABELS[entry.status]}</span>
+                        </div>
+                        <p className="mt-2 line-clamp-4 text-sm leading-relaxed whitespace-pre-line text-[#4A3525]">
+                          {entry.review}
+                        </p>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </Panel>
 
-        <Panel title="Biblioteka według typów">
-          <MediaTypePie counts={profile.counts_by_type} />
-        </Panel>
+            <Panel title="Biblioteka według typów">
+              <MediaTypePie counts={profile.counts_by_type} />
+            </Panel>
+          </>
+        )}
       </div>
 
       {editing && <EditProfileDialog onClose={() => setEditing(false)} onSaved={() => setReloadKey((key) => key + 1)} />}
