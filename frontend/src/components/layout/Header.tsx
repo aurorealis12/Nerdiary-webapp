@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BookOpen, Film, Gamepad2, Music, Tv, BookMarked, Compass, Flame, Users, Feather, LogOut, Library, Mail } from 'lucide-react'
+import { BookOpen, Film, Gamepad2, Music, Tv, BookMarked, Compass, Flame, Users, LogOut, Library, Mail, UserRound } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { NavigationMenu, NavigationMenuContent, NavigationMenuItem, NavigationMenuLink, NavigationMenuList, NavigationMenuTrigger, } from '@/components/ui/navigation-menu'
 import { useAuth } from '@/contexts/AuthContext'
@@ -8,6 +8,21 @@ import { UserAvatar } from '@/components/profile/UserAvatar'
 import { SearchBox } from '@/components/layout/SearchBox'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import type { MediaType } from '@/api/works'
+import { useSocialCounts } from '@/components/social/useSocialCounts'
+
+// A small number on a header button; "9+" keeps it narrow.
+const Badge = ({ count, label }: { count: number; label: string }) =>
+  count > 0 ? (
+    <>
+      <span
+        aria-hidden="true"
+        className="absolute -top-1 -right-1 min-w-4 rounded-full bg-[#B4532A] px-1 text-center text-[10px] leading-4 font-bold text-[#FAF6F0]"
+      >
+        {count > 9 ? '9+' : count}
+      </span>
+      <span className="sr-only">{label}</span>
+    </>
+  ) : null
 
 // Each one opens the browse page with that type chosen; `null` is the whole catalogue.
 const BROWSE_CATEGORIES: { label: string; mediaType: MediaType | null; icon: typeof BookOpen }[] = [
@@ -20,30 +35,50 @@ const BROWSE_CATEGORIES: { label: string; mediaType: MediaType | null; icon: typ
   { label: 'Komiksy', mediaType: 'comic', icon: BookMarked },
 ]
 
-const COMMUNITY_LINKS = [
-  { label: 'Popularne wśród społeczności', href: '/popular', icon: Flame },
-  { label: 'Użytkownicy', href: '/users', icon: Users },
-  { label: 'Autorzy', href: '/authors', icon: Feather },
+type CommunityTarget = 'popular' | 'users' | 'friends'
+
+const COMMUNITY_LINKS: { label: string; target: CommunityTarget; icon: typeof BookOpen }[] = [
+  { label: 'Popularne wśród społeczności', target: 'popular', icon: Flame },
+  { label: 'Użytkownicy', target: 'users', icon: Users },
+  { label: 'Twoi znajomi', target: 'friends', icon: UserRound },
 ]
 
 interface HeaderProps {
   onHomeClick?: () => void;
   onProfileClick?: () => void;
   onLibraryClick?: () => void;
+  onInboxClick?: () => void;
+  onFriendsClick?: () => void;
+  onCommunityClick?: () => void;
   onBrowseClick?: (mediaType: MediaType | null) => void;
   onSelectMedia?: (id: number) => void;
   onSelectFranchise?: (id: number) => void;
 }
 
-export const Header = ({ onHomeClick, onProfileClick, onLibraryClick, onBrowseClick, onSelectMedia, onSelectFranchise }: HeaderProps) => {
+export const Header = ({ onHomeClick, onProfileClick, onLibraryClick, onInboxClick, onFriendsClick, onCommunityClick, onBrowseClick, onSelectMedia, onSelectFranchise }: HeaderProps) => {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authDefaultTab, setAuthDefaultTab] = useState<"login" | "register">("login");
 
   const { user, logout, isLoading } = useAuth();
+  const counts = useSocialCounts(Boolean(user));
 
   const openAuthModal = (tab: "login" | "register") => {
     setAuthDefaultTab(tab);
     setAuthModalOpen(true);
+  };
+
+  const openCommunity = (target: CommunityTarget) => {
+    if (target === 'popular') {
+      // The browse page is sorted by popularity when nothing is searched.
+      onBrowseClick?.(null);
+    } else if (!user) {
+      // People and friends are for logged-in users only.
+      openAuthModal("login");
+    } else if (target === 'users') {
+      onCommunityClick?.();
+    } else {
+      onFriendsClick?.();
+    }
   };
 
   return (
@@ -100,10 +135,14 @@ export const Header = ({ onHomeClick, onProfileClick, onLibraryClick, onBrowseCl
               </NavigationMenuTrigger>
               <NavigationMenuContent className="border-[#D5C5B2] bg-[#FAF6F0] p-2">
                 <ul className="flex w-60 flex-col gap-1">
-                  {COMMUNITY_LINKS.map(({ label, href, icon: Icon }) => (
-                    <li key={href}>
+                  {COMMUNITY_LINKS.map(({ label, target, icon: Icon }) => (
+                    <li key={target}>
                       <NavigationMenuLink
-                        href={href}
+                        href="#"
+                        onClick={(event) => {
+                          event.preventDefault()
+                          openCommunity(target)
+                        }}
                         className="flex flex-row items-center gap-2 rounded-md px-3 py-2 text-xs font-medium text-[#3B2A1E] transition-colors hover:bg-[#E8DEC8] hover:text-[#6B4423]"
                       >
                         <Icon className="h-3.5 w-3.5 shrink-0 text-[#6B4423]" />
@@ -133,10 +172,27 @@ export const Header = ({ onHomeClick, onProfileClick, onLibraryClick, onBrowseCl
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-8 gap-1.5 text-xs font-semibold text-[#4A3525] hover:bg-[#E8DEC8]"
+                onClick={onFriendsClick}
+                title="Znajomi i zaproszenia"
+                className="relative h-8 gap-1.5 text-xs font-semibold text-[#4A3525] hover:bg-[#E8DEC8]"
               >
-                <Mail className="h-3.5 w-3.5" />
-                Inbox
+                <UserRound className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Znajomi</span>
+                <Badge count={counts.friendRequests} label={`, zaproszenia: ${counts.friendRequests}`} />
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={onInboxClick}
+                title="Skrzynka z poleceniami"
+                className="relative h-8 gap-1.5 text-xs font-semibold text-[#4A3525] hover:bg-[#E8DEC8]"
+              >
+                <Mail className="h-4 w-4" />
+                <span className="sr-only">Skrzynka</span>
+                <Badge
+                  count={counts.unreadRecommendations}
+                  label={`, nieprzeczytane: ${counts.unreadRecommendations}`}
+                />
               </Button>
               <Button
                 variant="ghost"

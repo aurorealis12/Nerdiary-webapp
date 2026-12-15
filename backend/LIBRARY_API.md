@@ -1,6 +1,6 @@
 # Catalogue and library API
 
-Log in as described in `AUTH_API.md`. Interactive docs: `/api/docs/`.
+Log in as described in `AUTH_API.md`. Interactive docs: `/api/docs/`. Friends are in `SOCIAL_API.md`.
 
 | Method | URL | Who | Description |
 |---|---|---|---|
@@ -14,7 +14,7 @@ Log in as described in `AUTH_API.md`. Interactive docs: `/api/docs/`.
 | GET | `/api/works/{id}/universe/` | everyone | The universes and series of one work, see "Franchises" |
 | GET, POST | `/api/library/` | logged in | Your library. Filters: `status`, `ownership`, `media_type`, `tag` (id), `list` (id), `work` (id) |
 | GET, PATCH, PUT, DELETE | `/api/library/{id}/` | owner | One of your entries |
-| GET | `/api/users/?search=` | logged in | Usernames and photos only |
+| GET | `/api/users/?search=` | logged in | Usernames, photos and your `relation` to each user (see `SOCIAL_API.md`) |
 | GET | `/api/users/{username}/` | logged in | Public profile, see below |
 | GET | `/api/users/{username}/library/` | logged in | Read-only. Same filters as your library |
 | GET, POST | `/api/lists/` | logged in | Your lists, with `entry_count` (not paginated) |
@@ -23,7 +23,7 @@ Log in as described in `AUTH_API.md`. Interactive docs: `/api/docs/`.
 | GET, POST | `/api/tags/` | logged in | Your tags (not paginated) |
 | GET, PATCH, PUT, DELETE | `/api/tags/{id}/` | owner | One of your tags |
 | GET | `/api/recommendations/` | logged in | Your inbox. Filter: `unread=true` |
-| POST | `/api/recommendations/` | logged in | Send: `recipient` (username), `work` (id), `message` (optional, max 500) |
+| POST | `/api/recommendations/` | logged in | Send to a friend: `recipient` (username), `work` (id), `message` (optional, max 500) |
 | GET | `/api/recommendations/sent/` | logged in | Recommendations you sent |
 | GET | `/api/recommendations/unread-count/` | logged in | `{"count": 2}` |
 | POST | `/api/recommendations/{id}/read/` | recipient | Mark as read |
@@ -171,7 +171,7 @@ PostgreSQL 13+ and on Neon) and trigram indexes on the titles.
 Library entries have `tags` (ids, only your own can be assigned) and read-only `tag_names`.
 Tag names are visible to anyone who can see the library.
 
-Only catalogue works can be recommended, and not to yourself. The same recommendation cannot
+Only catalogue works can be recommended, only to friends (see `SOCIAL_API.md`) and not to yourself. The same recommendation cannot
 be sent again while it is unread. It stays in the inbox until the recipient deletes it, or
 until the sender, recipient or work is deleted.
 

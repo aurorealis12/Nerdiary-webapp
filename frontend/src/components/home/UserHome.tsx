@@ -4,12 +4,14 @@ import { Button } from '@/components/ui/button'
 import { worksApi, type Work } from "@/api/works";
 import { libraryApi, type LibraryEntry } from '@/api/library'
 import { WorkCover, MEDIA_TYPE_LABELS } from '@/components/media/WorkCover'
+import { FriendsFeed } from '@/components/social/FriendsFeed'
 
 interface UserHomeProps {
   onSelectMedia?: (id: number) => void
+  onOpenProfile: (username: string) => void
 }
 
-export const UserHome = ({ onSelectMedia }: UserHomeProps) => {
+export const UserHome = ({ onSelectMedia, onOpenProfile }: UserHomeProps) => {
   const [showProgressBar, setShowProgressBar] = useState(true)
   const [entries, setEntries] = useState<LibraryEntry[]>([])
   const [works, setWorks] = useState<Work[]>([])
@@ -195,6 +197,8 @@ export const UserHome = ({ onSelectMedia }: UserHomeProps) => {
             </div>
           )}
         </section>
+
+        <FriendsFeed onSelectMedia={onSelectMedia} onOpenProfile={onOpenProfile} />
 
         {/* MOŻE CI SIĘ SPODOBAĆ (REKOMENDACJE Z /works/) */}
         <section className="rounded-xl border border-[#D5C5B2] bg-[#F3ECE1] p-5 shadow-xs">

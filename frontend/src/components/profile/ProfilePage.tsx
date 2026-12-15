@@ -9,6 +9,7 @@ import { WorkCover, MEDIA_TYPE_LABELS } from '@/components/media/WorkCover'
 import { EditProfileDialog } from './EditProfileDialog'
 import { MediaTypePie } from './MediaTypePie'
 import { UserAvatar } from './UserAvatar'
+import { FriendButton } from '@/components/social/FriendButton'
 
 const STATUS_LABELS: Record<LibraryStatus, string> = {
   planned: 'Planowane',
@@ -109,7 +110,24 @@ export const ProfilePage = ({ username, onSelectMedia }: ProfilePageProps) => {
               <dt className="text-[#7D6149]">Ukończone</dt>
               <dd className="font-medium text-[#3B2A1E]">{profile.completed_count}</dd>
             </div>
+            <div className="flex justify-between gap-3">
+              <dt className="text-[#7D6149]">Znajomi</dt>
+              <dd className="font-medium text-[#3B2A1E]">{profile.friend_count}</dd>
+            </div>
           </dl>
+
+          {!isOwn && (
+            <FriendButton
+              username={profile.username}
+              relation={profile.relation}
+              allowRemove
+              className="mt-5 w-full"
+              onChange={(relation) => {
+                const delta = relation === 'friends' ? 1 : profile.relation === 'friends' ? -1 : 0
+                setProfile({ ...profile, relation, friend_count: profile.friend_count + delta })
+              }}
+            />
+          )}
 
           {isOwn && (
             <Button

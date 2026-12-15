@@ -182,4 +182,23 @@ export const libraryApi = {
 
   getUnreadRecommendationsCount: () =>
     apiClient<{ count: number }>("/recommendations/unread-count/"),
+
+  // The inbox, one page (20) at a time, newest first.
+  getRecommendationsPage: (page = 1, unreadOnly = false) => {
+    const query = new URLSearchParams();
+    if (unreadOnly) query.set("unread", "true");
+    if (page > 1) query.set("page", String(page));
+    const text = query.toString();
+    return apiClient<PaginatedResponse<Recommendation>>(`/recommendations/${text ? `?${text}` : ""}`);
+  },
+
+  markRecommendationRead: (id: number) =>
+    apiClient<Recommendation>(`/recommendations/${id}/read/`, { method: "POST" }),
+
+  // Adds the work as "planned", or returns the entry that is already there. Also marks it as read.
+  addRecommendationToLibrary: (id: number) =>
+    apiClient<LibraryEntry>(`/recommendations/${id}/add-to-library/`, { method: "POST" }),
+
+  deleteRecommendation: (id: number) =>
+    apiClient<void>(`/recommendations/${id}/`, { method: "DELETE" }),
 };

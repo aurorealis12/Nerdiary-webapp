@@ -10,6 +10,9 @@ import { ProfilePage } from '@/components/profile/ProfilePage'
 import { LibraryPage } from '@/components/library/LibraryPage'
 import { FranchisePage } from '@/components/franchise/FranchisePage'
 import { BrowsePage } from '@/components/browse/BrowsePage'
+import { InboxPage } from '@/components/social/InboxPage'
+import { FriendsPage } from '@/components/social/FriendsPage'
+import { CommunityPage } from '@/components/social/CommunityPage'
 import type { MediaType } from '@/api/works'
 
 // The reset link from the email opens /reset-hasla?uid=...&token=...
@@ -27,11 +30,34 @@ const AppContent = () => {
   const [franchiseId, setFranchiseId] = useState<number | null>(null)
   // The browse page; `visit` remounts it, so a link in the header starts with fresh filters.
   const [browse, setBrowse] = useState<{ mediaType: MediaType | null; visit: number } | null>(null)
+  const [inboxOpen, setInboxOpen] = useState(false)
+  const [friendsOpen, setFriendsOpen] = useState(false)
+  const [communityOpen, setCommunityOpen] = useState(false)
   const [resetParams, setResetParams] = useState(getResetParams)
 
-  // Profiles are for logged-in users only.
+  // Profiles and the social pages are for logged-in users only.
   const shownProfile = user ? profileUsername : null
   const shownLibrary = user ? libraryOpen : false
+  const shownInbox = user ? inboxOpen : false
+  const shownFriends = user ? friendsOpen : false
+  const shownCommunity = user ? communityOpen : false
+
+  // Closes every page, so the next one can be opened on its own.
+  const closePages = () => {
+    setSelectedMediaId(null)
+    setProfileUsername(null)
+    setLibraryOpen(false)
+    setFranchiseId(null)
+    setBrowse(null)
+    setInboxOpen(false)
+    setFriendsOpen(false)
+    setCommunityOpen(false)
+  }
+
+  const openProfile = (username: string) => {
+    closePages()
+    setProfileUsername(username)
+  }
 
   const finishReset = () => {
     window.history.replaceState(null, '', '/')
@@ -41,32 +67,26 @@ const AppContent = () => {
   return (
     <div className="flex min-h-screen flex-col overflow-hidden bg-[#FAF6F0] text-[#3B2A1E]">
       <Header
-        onHomeClick={() => {
-          setSelectedMediaId(null)
-          setProfileUsername(null)
-          setLibraryOpen(false)
-          setFranchiseId(null)
-          setBrowse(null)
-        }}
-        onProfileClick={() => {
-          setSelectedMediaId(null)
-          setLibraryOpen(false)
-          setFranchiseId(null)
-          setBrowse(null)
-          setProfileUsername(user?.username ?? null)
-        }}
+        onHomeClick={closePages}
+        onProfileClick={() => user && openProfile(user.username)}
         onLibraryClick={() => {
-          setSelectedMediaId(null)
-          setProfileUsername(null)
-          setFranchiseId(null)
-          setBrowse(null)
+          closePages()
           setLibraryOpen(true)
         }}
+        onInboxClick={() => {
+          closePages()
+          setInboxOpen(true)
+        }}
+        onFriendsClick={() => {
+          closePages()
+          setFriendsOpen(true)
+        }}
+        onCommunityClick={() => {
+          closePages()
+          setCommunityOpen(true)
+        }}
         onBrowseClick={(mediaType) => {
-          setSelectedMediaId(null)
-          setProfileUsername(null)
-          setFranchiseId(null)
-          setLibraryOpen(false)
+          closePages()
           setBrowse((current) => ({ mediaType, visit: (current?.visit ?? 0) + 1 }))
         }}
         onSelectMedia={(id) => setSelectedMediaId(id)}
@@ -87,6 +107,7 @@ const AppContent = () => {
           ) : selectedMediaId !== null ? (
             <MediaPage
               mediaId={selectedMediaId}
+              onOpenProfile={openProfile}
               onBack={() => setSelectedMediaId(null)}
               onSelectMedia={(id) => setSelectedMediaId(id)}
               onOpenFranchise={(id) => {
@@ -108,6 +129,12 @@ const AppContent = () => {
             />
           ) : shownLibrary ? (
             <LibraryPage onSelectMedia={(id) => setSelectedMediaId(id)} />
+          ) : shownInbox ? (
+            <InboxPage onSelectMedia={(id) => setSelectedMediaId(id)} onOpenProfile={openProfile} />
+          ) : shownFriends ? (
+            <FriendsPage onOpenProfile={openProfile} />
+          ) : shownCommunity ? (
+            <CommunityPage onOpenProfile={openProfile} />
           ) : shownProfile ? (
             <ProfilePage
               key={shownProfile}
@@ -115,7 +142,7 @@ const AppContent = () => {
               onSelectMedia={(id) => setSelectedMediaId(id)}
             />
           ) : user ? (
-            <UserHome onSelectMedia={(id) => setSelectedMediaId(id)} />
+            <UserHome onSelectMedia={(id) => setSelectedMediaId(id)} onOpenProfile={openProfile} />
           ) : (
             <GuestHome onSelectMedia={(id) => setSelectedMediaId(id)} />
           )}

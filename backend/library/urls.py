@@ -14,9 +14,22 @@ router.register("recommendations", views.RecommendationViewSet, basename="recomm
 urlpatterns = [
     path("genres/", views.GenreListView.as_view(), name="genre-list"),
     path("reviews/<int:pk>/like/", views.ReviewLikeView.as_view(), name="review-like"),
+    path("feed/", views.FeedView.as_view(), name="feed"),
+    path("friends/", views.FriendListView.as_view(), name="friend-list"),
+    path("friends/requests/", views.FriendRequestListView.as_view(), name="friend-request-list"),
+    path("friends/requests/count/", views.FriendRequestCountView.as_view(), name="friend-request-count"),
     path("users/", views.UserListView.as_view(), name="user-list"),
     path("users/<str:username>/", views.UserProfileView.as_view(), name="user-profile"),
     path("users/<str:username>/lists/", views.UserPublicListsView.as_view(), name="user-public-lists"),
     path("users/<str:username>/library/", views.UserLibraryView.as_view(), name="user-library"),
+    path("users/<str:username>/friendship/", views.FriendshipView.as_view(), name="friendship"),
+    *[
+        path(
+            f"users/<str:username>/friendship/{action}/",
+            views.FriendRequestActionView.as_view(friend_action=action),
+            name=f"friendship-{action}",
+        )
+        for action in ("accept", "decline", "cancel")
+    ],
     *router.urls,
 ]

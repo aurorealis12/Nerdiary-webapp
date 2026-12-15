@@ -1,4 +1,4 @@
-import { Pencil } from 'lucide-react'
+import { Pencil, Send } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { WorkCover, MEDIA_TYPE_LABELS } from '@/components/media/WorkCover'
 import type { LibraryEntry } from '@/api/library'
@@ -10,6 +10,7 @@ interface EntryCardProps {
   view: 'compact' | 'expanded'
   onOpen: (workId: number) => void
   onEdit: (entry: LibraryEntry) => void
+  onSend?: (entry: LibraryEntry) => void
 }
 
 const subtitle = (entry: LibraryEntry): string => {
@@ -24,7 +25,7 @@ const Chip = ({ children }: { children: string }) => (
   </span>
 )
 
-export const EntryCard = ({ entry, view, onOpen, onEdit }: EntryCardProps) => {
+export const EntryCard = ({ entry, view, onOpen, onEdit, onSend }: EntryCardProps) => {
   const work = entry.work_detail
   const ownership = entry.ownership ? OWNERSHIP_LABELS[entry.ownership] : null
 
@@ -68,6 +69,18 @@ export const EntryCard = ({ entry, view, onOpen, onEdit }: EntryCardProps) => {
           <Stars value={entry.rating} className="h-3 w-3" />
         </div>
 
+        {onSend && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => onSend(entry)}
+            title="Wyślij znajomym"
+            aria-label="Wyślij znajomym"
+            className="text-[#6B4423] hover:bg-[#E8DEC8]"
+          >
+            <Send />
+          </Button>
+        )}
         <Button
           variant="ghost"
           size="icon-sm"
@@ -134,15 +147,29 @@ export const EntryCard = ({ entry, view, onOpen, onEdit }: EntryCardProps) => {
 
         {entry.review && <p className="line-clamp-3 text-xs text-[#4A3525] italic">{entry.review}</p>}
 
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => onEdit(entry)}
-          className="mt-auto gap-1.5 border-[#D5C5B2] bg-[#F3ECE1] text-xs font-semibold text-[#4A3525] hover:bg-[#E8DEC8]"
-        >
-          <Pencil />
-          Edytuj
-        </Button>
+        <div className="mt-auto flex gap-1.5">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => onEdit(entry)}
+            className="flex-1 gap-1.5 border-[#D5C5B2] bg-[#F3ECE1] text-xs font-semibold text-[#4A3525] hover:bg-[#E8DEC8]"
+          >
+            <Pencil />
+            Edytuj
+          </Button>
+          {onSend && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => onSend(entry)}
+              title="Wyślij znajomym"
+              aria-label="Wyślij znajomym"
+              className="border-[#D5C5B2] bg-[#F3ECE1] text-[#4A3525] hover:bg-[#E8DEC8]"
+            >
+              <Send />
+            </Button>
+          )}
+        </div>
       </div>
     </li>
   )

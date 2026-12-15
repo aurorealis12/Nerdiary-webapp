@@ -23,6 +23,8 @@ import { WorkFormDialog } from '@/components/works/WorkFormDialog'
 import { ReviewsCard } from '@/components/media/ReviewsCard'
 import { ReviewDialog } from '@/components/media/ReviewDialog'
 import { UniverseCard } from '@/components/franchise/UniverseCard'
+import { SendToFriendsDialog } from '@/components/social/SendToFriendsDialog'
+import { WorkFriendsCard } from '@/components/social/WorkFriendsCard'
 import {
   NEW_ENTRY_STATUSES,
   STATUS_LABELS,
@@ -51,9 +53,10 @@ interface MediaPageProps {
   onBack: () => void
   onSelectMedia?: (id: number) => void
   onOpenFranchise?: (id: number) => void
+  onOpenProfile?: (username: string) => void
 }
 
-export const MediaPage = ({ mediaId, onBack, onSelectMedia, onOpenFranchise }: MediaPageProps) => {
+export const MediaPage = ({ mediaId, onBack, onSelectMedia, onOpenFranchise, onOpenProfile }: MediaPageProps) => {
   const { user } = useAuth()
   const [work, setWork] = useState<Work | null>(null)
   const [similarWorks, setSimilarWorks] = useState<Work[]>([])
@@ -72,6 +75,7 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia, onOpenFranchise }: M
   // Changes when the entry is saved, so that the reviews are loaded again.
   const [reviewsVersion, setReviewsVersion] = useState(0)
   const [reviewOpen, setReviewOpen] = useState(false)
+  const [sendOpen, setSendOpen] = useState(false)
 
   useEffect(() => {
     setIsLoading(true)
@@ -206,6 +210,10 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia, onOpenFranchise }: M
           }}
           onClose={() => setReviewOpen(false)}
         />
+      )}
+
+      {sendOpen && (
+        <SendToFriendsDialog workId={work.id} workTitle={work.title} onClose={() => setSendOpen(false)} />
       )}
 
       {editorOpen && (
@@ -410,7 +418,10 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia, onOpenFranchise }: M
 
               <Button
                 variant="outline"
-                disabled={!user}
+                // Only catalogue works can be recommended.
+                disabled={!user || work.created_by !== null}
+                title={work.created_by !== null ? 'Własnych dzieł nie można polecać' : undefined}
+                onClick={() => setSendOpen(true)}
                 className="w-full justify-center gap-2 border-[#D5C5B2] bg-[#FAF6F0] text-xs font-semibold text-[#4A3525] hover:bg-[#E8DEC8]"
               >
                 <Send className="h-3.5 w-3.5" />
@@ -468,6 +479,10 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia, onOpenFranchise }: M
           </div>
         </div>
       </section>
+
+      {user && work.created_by === null && onOpenProfile && (
+        <WorkFriendsCard key={work.id} workId={work.id} onOpenProfile={onOpenProfile} />
+      )}
 
       <UniverseCard
         workId={work.id}
