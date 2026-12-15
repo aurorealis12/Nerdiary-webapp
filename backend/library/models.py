@@ -45,6 +45,9 @@ class Work(models.Model):
     tagline = models.CharField(max_length=255, blank=True)
     # Optional: the frontend must show a placeholder when there is no cover.
     cover = models.ImageField(upload_to="covers/", blank=True)
+    # A link to a cover kept elsewhere (the Cover Art Archive), set by `import_albums`.
+    # Used when there is no uploaded cover; nothing is copied to our disk.
+    cover_url = models.URLField(max_length=300, blank=True, editable=False)
     # Empty for catalogue works, set for works added by a user.
     # User works are visible to everyone, but only the author can add them to a library.
     # CASCADE: SET_NULL would turn them into catalogue works when the author is deleted.

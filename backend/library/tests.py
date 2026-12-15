@@ -1092,12 +1092,11 @@ class ImportAlbumsTests(APITestCase):
         self.assertNotIn("\x00", title)
         self.assertEqual(len(title), 255)
 
-    def test_invalid_ids_are_not_stored_and_no_cover_is_requested(self):
+    def test_invalid_ids_are_not_stored_and_give_no_cover_link(self):
         record = self.release(id="../../etc/passwd", **{"release-group": {"id": "not-a-uuid"}})
-        with mock.patch("library.management.commands.import_albums.fetch_image_bytes") as fetch:
-            self.run_import(self.write([record]), fetch_cover=True, cover_delay=0)
-        fetch.assert_not_called()
+        self.run_import(self.write([record]), link_covers=True)
         self.assertIsNone(MusicDetails.objects.get().musicbrainz_id)
+        self.assertEqual(Work.objects.get().cover_url, "")
 
     def test_many_artists_and_duplicate_names_give_one_credit_each(self):
         credits = [{"artist": {"name": "Same"}}, {"artist": {"name": "same"}}, {"artist": {"name": "Other"}}]
@@ -1110,42 +1109,45 @@ class ImportAlbumsTests(APITestCase):
         self.assertEqual(Person.objects.count(), 1)
         self.assertEqual(Credit.objects.get().person_id, split.id)
 
-    def test_cover_is_saved_when_the_image_is_valid(self):
-        buffer = io.BytesIO()
-        Image.new("RGB", (4, 4), "red").save(buffer, "PNG")
-        with override_settings(MEDIA_ROOT=self.directory), mock.patch(
-            "library.management.commands.import_albums.fetch_image_bytes", return_value=(buffer.getvalue(), "", False)
-        ):
-            out, _ = self.run_import(self.write([self.release()]), fetch_cover=True, cover_delay=0)
-        self.assertTrue(Work.objects.get().cover.name.endswith(".png"))
-        self.assertIn("covers saved: 1", out)
+    def test_cover_is_only_linked_when_asked_and_never_downloaded(self):
+        path = self.write([self.release()])
+        self.run_import(path)
+        self.assertEqual(Work.objects.get().cover_url, "")
+        Work.objects.all().delete()
 
-    def test_cover_that_is_not_an_image_is_rejected(self):
-        with override_settings(MEDIA_ROOT=self.directory), mock.patch(
-            "library.management.commands.import_albums.fetch_image_bytes", return_value=(b"<html></html>", "", False)
-        ):
-            out, _ = self.run_import(self.write([self.release()]), fetch_cover=True, cover_delay=0)
-        self.assertFalse(Work.objects.get().cover)
-        self.assertIn("errors: 1", out)
+        with mock.patch("urllib.request.urlopen") as urlopen:
+            out, _ = self.run_import(path, link_covers=True)
+        urlopen.assert_not_called()
+        work = Work.objects.get()
+        self.assertFalse(work.cover)
+        self.assertEqual(
+            work.cover_url,
+            "https://coverartarchive.org/release-group/22222222-2222-4222-8222-222222222222/front-500",
+        )
+        self.assertIn("cover links: 1", out)
 
-    def test_image_validation(self):
-        from library.management.commands import import_albums as module
+    def test_release_id_is_used_when_there_is_no_release_group(self):
+        self.run_import(self.write([self.release(**{"release-group": {}})]), link_covers=True)
+        self.assertEqual(
+            Work.objects.get().cover_url,
+            "https://coverartarchive.org/release/11111111-1111-4111-8111-111111111111/front-500",
+        )
 
-        buffer = io.BytesIO()
-        Image.new("RGB", (4, 4)).save(buffer, "GIF")
-        self.assertIsNone(module.detect_image_extension(buffer.getvalue()))
-        self.assertIsNone(module.detect_image_extension(b"not an image"))
-        with mock.patch.object(module, "MAX_COVER_SIDE", 2):
-            png = io.BytesIO()
-            Image.new("RGB", (4, 4)).save(png, "PNG")
-            self.assertIsNone(module.detect_image_extension(png.getvalue()))
 
-    def test_only_the_archive_is_allowed_for_covers(self):
-        from library.management.commands.import_albums import is_allowed_cover_url as allowed
+class CoverLinkApiTests(APITestCase):
+    def test_the_api_returns_the_link_when_there_is_no_uploaded_cover(self):
+        work = Work.objects.create(title="Linked", media_type="music", cover_url="https://coverartarchive.org/x/front-500")
+        detail = self.client.get(reverse("work-detail", args=[work.id])).json()
+        self.assertEqual(detail["cover"], "https://coverartarchive.org/x/front-500")
+        listed = self.client.get(reverse("work-list")).json()
+        results = listed["results"] if isinstance(listed, dict) else listed
+        self.assertEqual(results[0]["cover"], "https://coverartarchive.org/x/front-500")
 
-        self.assertTrue(allowed("https://coverartarchive.org/release/x/front-500"))
-        self.assertTrue(allowed("https://ia800000.us.archive.org/1/items/x/y.jpg"))
-        self.assertFalse(allowed("http://coverartarchive.org/release/x"))
-        self.assertFalse(allowed("https://evilarchive.org/x"))
-        self.assertFalse(allowed("https://coverartarchive.org.evil.com/x"))
-        self.assertFalse(allowed("https://127.0.0.1/x"))
+    def test_an_uploaded_cover_wins_over_the_link(self):
+        work = Work.objects.create(title="Both", media_type="music", cover="covers/own.png", cover_url="https://coverartarchive.org/x")
+        detail = self.client.get(reverse("work-detail", args=[work.id])).json()
+        self.assertTrue(detail["cover"].endswith("covers/own.png"))
+
+    def test_a_work_without_any_cover_has_null(self):
+        work = Work.objects.create(title="None", media_type="music")
+        self.assertIsNone(self.client.get(reverse("work-detail", args=[work.id])).json()["cover"])

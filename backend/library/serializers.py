@@ -81,7 +81,17 @@ class MusicDetailsSerializer(serializers.ModelSerializer):
         return sum(lengths) if lengths else None
 
 
-class WorkSerializer(serializers.ModelSerializer):
+class CoverLinkMixin:
+    """`cover` is the uploaded file, or else the link saved by the import (Cover Art Archive)."""
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if not data.get("cover") and instance.cover_url:
+            data["cover"] = instance.cover_url
+        return data
+
+
+class WorkSerializer(CoverLinkMixin, serializers.ModelSerializer):
     created_by = serializers.SlugRelatedField(slug_field="username", read_only=True)
     genres = serializers.PrimaryKeyRelatedField(many=True, required=False, queryset=Genre.objects.all())
     genre_names = serializers.StringRelatedField(source="genres", many=True, read_only=True)
@@ -159,7 +169,7 @@ class WorkSerializer(serializers.ModelSerializer):
 CREATOR_ROLES = (Credit.Role.AUTHOR, Credit.Role.DIRECTOR, Credit.Role.ARTIST, Credit.Role.DEVELOPER)
 
 
-class WorkSummarySerializer(serializers.ModelSerializer):
+class WorkSummarySerializer(CoverLinkMixin, serializers.ModelSerializer):
     creators = serializers.SerializerMethodField()
 
     class Meta:

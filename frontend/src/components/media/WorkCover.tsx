@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { BookOpen, Film, Gamepad2, Music, Tv, BookMarked } from 'lucide-react'
 import type { MediaType } from '@/api/works'
 
@@ -28,8 +29,10 @@ interface WorkCoverProps {
 
 export function WorkCover({ cover, title, mediaType, className = '' }: WorkCoverProps) {
   const Icon = MEDIA_TYPE_ICONS[mediaType] || Film
+  // A linked cover may not exist (404): then the placeholder is shown.
+  const [brokenCover, setBrokenCover] = useState<string | null>(null)
 
-  if (cover) {
+  if (cover && cover !== brokenCover) {
     // The whole cover is shown (a square album is not cut), and a blurred copy of it fills
     // the rest of the frame. For a cover with the frame's proportions it looks the same.
     return (
@@ -45,6 +48,7 @@ export function WorkCover({ cover, title, mediaType, className = '' }: WorkCover
           src={cover}
           alt={title}
           loading="lazy"
+          onError={() => setBrokenCover(cover)}
           className={`absolute inset-0 h-full w-full object-contain transition-transform duration-300 group-hover:scale-105 ${className}`}
         />
       </>

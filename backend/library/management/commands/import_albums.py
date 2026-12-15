@@ -3,30 +3,22 @@
 The dump is read as a stream, line by line, and can stay compressed (.gz, .bz2, .xz), so a
 huge file never has to fit in memory or be unpacked first. Only the core data of MusicBrainz is
 used (CC0): titles, artists, dates, labels, tracks and the curated genres. User supplied
-annotations and tags are not imported, and the covers are optional. See MUSIC_IMPORT.md.
+annotations and tags are not imported, and covers are only linked, never downloaded. See MUSIC_IMPORT.md.
 """
 
 import bz2
 import gzip
-import io
 import json
 import lzma
 import re
-import time
 import uuid
 from collections import Counter, OrderedDict
 from datetime import date
 from pathlib import Path
-from urllib.error import HTTPError, URLError
-from urllib.parse import urlparse
-from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from django.core.files.base import ContentFile
 from django.core.management.base import BaseCommand, CommandError
 from django.db import DatabaseError, reset_queries, transaction
 from django.db.models import Q
-from django.utils.text import slugify
-from PIL import Image, UnidentifiedImageError
 
 from library.models import Credit, Genre, MusicDetails, Person, Track, Work
 
@@ -35,15 +27,10 @@ MAX_LINE_CHARS = 5_000_000
 MAX_TRACKS = 300
 MAX_ARTISTS = 10
 MAX_GENRES = 10
-MAX_COVER_BYTES = 5 * 1024 * 1024  # the same limit as for covers sent through the API
-MAX_COVER_SIDE = 5000  # pixels
 PERSON_CACHE_SIZE = 5000
 MAX_CONSECUTIVE_FAILURES = 20
 PROGRESS_EVERY = 5000
 RESET_QUERIES_EVERY = 500
-
-USER_AGENT = "Nerdiary/1.0 (+https://github.com/aurorealis12/Nerdiary-webapp)"
-COVER_IMAGE_FORMATS = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}
 
 # Control characters, among them NUL, which PostgreSQL refuses in text. Tab and newline stay.
 CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
@@ -258,81 +245,17 @@ class GenreResolver:
         return self.cache[key]
 
 
-def is_allowed_cover_url(url: str) -> bool:
-    """Covers come only from the Cover Art Archive and the Internet Archive, over https."""
-    parts = urlparse(url)
-    host = (parts.hostname or "").lower()
-    return parts.scheme == "https" and (
-        host == "coverartarchive.org" or host == "archive.org" or host.endswith(".archive.org")
-    )
+def cover_link(release_id: str | None, group_id: str | None) -> str:
+    """The address of the front cover in the Cover Art Archive. We only link to it, nothing is copied.
 
-
-class SafeRedirects(HTTPRedirectHandler):
-    """The archive redirects to its storage servers. Any other address is refused."""
-
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        if not is_allowed_cover_url(newurl):
-            raise URLError(f"redirect to an address that is not allowed: {newurl}")
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
-
-
-def fetch_image_bytes(url: str, timeout: float) -> tuple[bytes | None, str, bool]:
-    """(data, problem, not_found). The answer is read only up to the size limit."""
-    request = Request(url, headers={"User-Agent": USER_AGENT, "Accept": "image/*"})
-    try:
-        with build_opener(SafeRedirects).open(request, timeout=timeout) as response:
-            data = response.read(MAX_COVER_BYTES + 1)
-    except HTTPError as error:
-        return None, f"HTTP {error.code}", error.code == 404
-    except (URLError, TimeoutError, OSError) as error:
-        return None, f"network error: {error}", False
-    if not data:
-        return None, "empty answer", False
-    if len(data) > MAX_COVER_BYTES:
-        return None, "the image is too large", False
-    return data, "", False
-
-
-def detect_image_extension(data: bytes) -> str | None:
-    """'jpg', 'png' or 'webp' for a real, reasonably sized image, otherwise None."""
-    try:
-        with Image.open(io.BytesIO(data)) as image:
-            extension = COVER_IMAGE_FORMATS.get(image.format or "")
-            if extension is None or max(image.size) > MAX_COVER_SIDE:
-                return None
-            image.verify()
-            return extension
-    except (UnidentifiedImageError, OSError, SyntaxError, ValueError, Image.DecompressionBombError):
-        return None
-
-
-def attach_cover(work: Work, release_id: str | None, group_id: str | None, timeout: float):
-    """Tries the release first and then its group. Returns ('saved' | 'missing' | 'error', problem)."""
-    urls = []
+    The ids are UUIDs checked earlier, so the address cannot be changed by the data. An album may
+    have no cover there, the frontend then shows its placeholder.
+    """
+    if group_id:
+        return f"https://coverartarchive.org/release-group/{group_id}/front-500"
     if release_id:
-        urls.append(f"https://coverartarchive.org/release/{release_id}/front-500")
-    if group_id and group_id != release_id:
-        urls.append(f"https://coverartarchive.org/release-group/{group_id}/front-500")
-
-    problem, only_missing = "no identifier", True
-    for url in urls:
-        data, problem, not_found = fetch_image_bytes(url, timeout)
-        only_missing = only_missing and not_found
-        if data is None:
-            continue
-        extension = detect_image_extension(data)
-        if extension is None:
-            only_missing = False
-            problem = "not a usable image"
-            continue
-        name = f"{slugify(work.title)[:80] or 'album'}-{(release_id or group_id or '')[:8]}.{extension}"
-        try:
-            work.cover.save(name, ContentFile(data), save=False)
-            work.save(update_fields=["cover"])
-        except OSError as error:
-            return "error", f"could not save the file: {error}"
-        return "saved", ""
-    return ("missing", problem) if only_missing else ("error", problem)
+        return f"https://coverartarchive.org/release/{release_id}/front-500"
+    return ""
 
 
 class Command(BaseCommand):
@@ -355,11 +278,9 @@ class Command(BaseCommand):
         parser.add_argument("--skip-tracks", action="store_true", help="Do not import tracks (smaller and faster)")
         parser.add_argument("--dry-run", action="store_true", help="Read the file and count, but write nothing")
         parser.add_argument(
-            "--fetch-cover", action="store_true", help="Download covers from the Cover Art Archive (see MUSIC_IMPORT.md)"
-        )
-        parser.add_argument("--cover-timeout", type=float, default=5.0, help="Seconds for one cover")
-        parser.add_argument(
-            "--cover-delay", type=float, default=0.5, help="Seconds to wait after each cover, to be polite"
+            "--link-covers",
+            action="store_true",
+            help="Save the address of the cover in the Cover Art Archive (no files are downloaded)",
         )
 
     def handle(self, *args, **options):
@@ -409,20 +330,14 @@ class Command(BaseCommand):
                         raise CommandError("Too many failures in a row, stopping.") from error
                 stats[result] += 1
 
-                if result == "created" and options["fetch_cover"] and not options["dry_run"]:
-                    time.sleep(max(0.0, options["cover_delay"]))
-
         verb = "Would add" if options["dry_run"] else "Added"
         summary = (
             f"{verb} {stats['created']} albums. Skipped as duplicates: {stats['skipped']}, "
             f"filtered out: {stats['filtered']}, invalid: {stats['invalid']}, failed: {stats['failed']}, "
             f"tracks: {stats['tracks']}"
         )
-        if options["fetch_cover"]:
-            summary += (
-                f", covers saved: {stats['cover_saved']}, none in the archive: {stats['cover_missing']}, "
-                f"errors: {stats['cover_error']}"
-            )
+        if options["link_covers"]:
+            summary += f", cover links: {stats['cover_links']}"
         self.stdout.write(self.style.SUCCESS(summary))
 
     def parse_line(self, number: int, text: str | None) -> dict | None:
@@ -496,10 +411,12 @@ class Command(BaseCommand):
                 media_type=Work.MediaType.MUSIC,
                 release_date=release_date,
                 created_by=None,
+                cover_url=cover_link(release_id, group_id) if self.options["link_covers"] else "",
             )
             details = MusicDetails.objects.create(
                 work=work, kind=kind, label=extract_label_name(item), musicbrainz_id=import_id
             )
+
 
             credited: set[int] = set()
             for name in artist_names:
@@ -519,9 +436,6 @@ class Command(BaseCommand):
                 )
 
         self.stats["tracks"] += len(tracks)
-        if self.options["fetch_cover"] and (release_id or group_id):
-            outcome, problem = attach_cover(work, release_id, group_id, max(0.5, self.options["cover_timeout"]))
-            self.stats[f"cover_{outcome}"] += 1
-            if outcome == "error":
-                self.stderr.write(self.style.WARNING(f"Cover of '{title}' not saved: {problem}"))
+        if work.cover_url:
+            self.stats["cover_links"] += 1
         return "created"

@@ -18,7 +18,7 @@
 | `--include-unofficial` | also bootlegs and promos (skipped by default) |
 | `--skip-tracks` | no tracks, much smaller database |
 | `--dry-run` | count only, write nothing |
-| `--fetch-cover` | download covers (see below), with `--cover-timeout` and `--cover-delay` |
+| `--link-covers` | save the address of the cover in the Cover Art Archive (nothing is downloaded) |
 
 ## What the command does
 
@@ -29,14 +29,16 @@
 - **Safe input.** Identifiers must be UUIDs, control characters (also NUL) are removed, every text is cut
   to its column length, at most 300 tracks, 10 artists and 10 genres per album.
 - **Each album is its own transaction.** A broken record is reported and skipped, 20 failures in a row stop the run.
-- **Covers** come only from `coverartarchive.org` and `*.archive.org` over https (every redirect is checked),
-  at most 5 MB, and must really be a JPEG, PNG or WebP image of reasonable size. Requests are spaced
-  by `--cover-delay`. Covers are stored on our disk, so they use space too: check the limits of the hosting.
+- **Covers are only linked.** With `--link-covers` the album gets `Work.cover_url`, an address like
+  `https://coverartarchive.org/release-group/<uuid>/front-500` built from a validated UUID. No image is
+  downloaded or stored, so the covers use no disk space and the command makes no network requests.
+  The API returns this address in `cover` when the work has no uploaded cover. Many albums have no cover
+  in the archive, the frontend then shows the placeholder.
 
 ## Data and licences
 
 - MusicBrainz core data (titles, artists, dates, labels, tracks) is CC0. The command imports only this
   and the curated `genres`.
 - It does **not** import user `tags` and `annotation` (CC BY-NC-SA, a non-commercial licence).
-- Covers belong to their rights holders; the Cover Art Archive may remove them on request.
+- Covers belong to their rights holders and stay at the Cover Art Archive, we only link to them.
 - TODO (a decision for the team): a line in the README or the footer: "Music data: MusicBrainz, covers: Cover Art Archive".
