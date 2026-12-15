@@ -9,7 +9,7 @@ Log in as described in `AUTH_API.md`. Interactive docs: `/api/docs/`. Friends ar
 | POST | `/api/works/` | logged in | Add your own work, see "Your own works" |
 | PATCH, PUT, DELETE | `/api/works/{id}/` | author | Catalogue works are managed in Django admin |
 | GET | `/api/genres/` | everyone | All genres (not paginated) |
-| GET | `/api/franchises/` | everyone | Universes (`id`, `name`). Filter: `search` (name) |
+| GET | `/api/franchises/` | everyone | Universes (`id`, `name`). Filter: `search` (name, accents ignored) |
 | GET | `/api/franchises/{id}/` | everyone | The whole tree, see "Franchises" |
 | GET | `/api/works/{id}/universe/` | everyone | The universes and series of one work, see "Franchises" |
 | GET, POST | `/api/library/` | logged in | Your library. Filters: `status`, `ownership`, `media_type`, `tag` (id), `list` (id), `work` (id) |
@@ -151,13 +151,15 @@ A review is the `review` text of a library entry, so it is written with `PATCH /
 - `search`: several words. Every word must match the title, the original title or the first or
   last name of someone credited on the work, in any order (`Phil Lord`, `hail lord`). From 3
   characters typos are tolerated too: the whole text may also be close to a part of the title or
-  the original title (pg_trgm word similarity, at least 0.4), so `hobbti` finds "Hobbit" and
-  `wiedzmin` finds "Wiedźmin". Shorter text is matched literally.
+  the original title (pg_trgm word similarity, at least 0.4), so `hobbti` finds "Hobbit".
+  Shorter text is matched literally.
+  Accents are ignored on both sides, also in short text: `mot` finds "Mötley Crüe", `lodz`
+  finds "Łódź" and `dùne` finds "Dune".
 - `media_type`: one type or several, comma separated (`book,game`).
 - `genre`: a genre id; repeat it for several genres (`genre=1&genre=4`, a work with any of them).
 - `year_from`, `year_to`: the year of `release_date`, both ends included.
 - `creator`: a name of someone credited on the work (author, director, artist...). All its
-  words must match the same person.
+  words must match the same person. Accents are ignored.
 - `tag`: the id of one of your own tags; only the works you tagged in your library. Guests and
   other people's tags get no results.
 - `ordering`: `title` (A-Z), `new` (latest release first, works without a date last) or
@@ -166,7 +168,9 @@ A review is the `review` text of a library entry, so it is written with `PATCH /
 
 Wrong values (an unknown type or ordering, a year that is not a number) return 400.
 Migration `0009` installs the `pg_trgm` extension (trusted, so the database owner can do it on
-PostgreSQL 13+ and on Neon) and trigram indexes on the titles.
+PostgreSQL 13+ and on Neon) and trigram indexes on the titles. Migration `0012` installs `unaccent`
+(trusted as well). The search compares `unaccent()` of the stored text, which the trigram indexes on
+the plain titles do not cover; that is fine at our catalogue size.
 
 ## Tags and recommendations
 

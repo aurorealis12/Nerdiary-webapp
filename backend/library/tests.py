@@ -1012,6 +1012,26 @@ class WorkSearchTests(BaseTests):
     def test_title_search_still_works(self):
         self.assertEqual(self.found("dune"), ["Dune"])
 
+    def test_accents_are_ignored_on_both_sides(self):
+        album = Work.objects.create(title="Shout at the Devil", media_type="music")
+        band = Person.objects.create(last_name="Mötley Crüe")
+        Credit.objects.create(work=album, person=band, role="artist")
+        Work.objects.create(title="Ziemia obiecana. Łódź", media_type="movie")
+        Work.objects.create(title="Motorhead", media_type="music")
+        # Short text is matched literally, so this is not the typo tolerance at work.
+        self.assertEqual(self.found("Mot"), ["Motorhead", "Shout at the Devil"])
+        self.assertEqual(self.found("crue"), ["Shout at the Devil"])
+        self.assertEqual(self.found("lodz"), ["Ziemia obiecana. Łódź"])
+        self.assertEqual(self.found("ŁÓDŹ"), ["Ziemia obiecana. Łódź"])
+        self.assertEqual(self.found("dùne"), ["Dune"])  # an accent typed by the user
+        creator = self.client.get(self.url, {"creator": "motley"}).data["results"]
+        self.assertEqual([item["title"] for item in creator], ["Shout at the Devil"])
+
+    def test_franchise_search_ignores_accents(self):
+        Franchise.objects.create(name="Wiedźmin")
+        found = self.client.get(reverse("franchise-list"), {"search": "wiedzmin"}).data["results"]
+        self.assertEqual([item["name"] for item in found], ["Wiedźmin"])
+
 
 class BrowseTests(BaseTests):
     def setUp(self):
