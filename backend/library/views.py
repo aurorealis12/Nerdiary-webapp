@@ -1,5 +1,8 @@
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
+import unicodedata
+
+from django.contrib.postgres.lookups import Unaccent
 from django.contrib.postgres.search import TrigramSimilarity, TrigramWordSimilarity
 from django.db import IntegrityError, transaction
 from django.db.models import Case, Count, Exists, F, OuterRef, Prefetch, Q, Subquery, When
@@ -140,6 +143,21 @@ FUZZY_SEARCH_THRESHOLD = 0.4
 WORK_ORDERINGS = ("title", "new", "popular")
 
 
+# Letters that unicodedata does not split into a base letter and an accent.
+EXTRA_PLAIN_LETTERS = str.maketrans({"ł": "l", "Ł": "L", "ø": "o", "Ø": "O", "đ": "d", "Đ": "D", "ß": "ss"})
+
+
+def plain(text):
+    """The text without accents ("Mötley Wiedźmin" -> "Motley Wiedzmin").
+
+    Search compares it with `unaccent()` of the database values, so "mot" finds "Mötley Crüe"
+    and "lodz" finds "Łódź". The database strips the accents of the stored text, and this
+    strips them from what the user typed.
+    """
+    decomposed = unicodedata.normalize("NFKD", text.translate(EXTRA_PLAIN_LETTERS))
+    return "".join(char for char in decomposed if not unicodedata.combining(char))
+
+
 def parse_year(params, name):
     value = params.get(name, "").strip()
     if not value:
@@ -155,29 +173,29 @@ def filter_works(queryset, params, user):
     Returns the queryset and whether it has the `match` and `closeness` annotations
     (how well `search` matches a part of the title, and the whole title).
     """
-    search = " ".join(params.get("search", "").split())
+    search = plain(" ".join(params.get("search", "").split()))
     ranked = False
     if search:
         # Every word must match the title or the name of someone credited on the work...
         literal = Q()
         for term in search.split()[:5]:
             literal &= (
-                Q(title__icontains=term)
-                | Q(original_title__icontains=term)
-                | Q(credits__person__first_name__icontains=term)
-                | Q(credits__person__last_name__icontains=term)
+                Q(title__unaccent__icontains=term)
+                | Q(original_title__unaccent__icontains=term)
+                | Q(credits__person__first_name__unaccent__icontains=term)
+                | Q(credits__person__last_name__unaccent__icontains=term)
             )
         if len(search) >= FUZZY_SEARCH_MIN_LENGTH:
             # ...or the whole text must be close to a word sequence of the title (typos).
             queryset = queryset.annotate(
                 match=Greatest(
-                    TrigramWordSimilarity(search, "title"),
-                    TrigramWordSimilarity(search, "original_title"),
+                    TrigramWordSimilarity(search, Unaccent("title")),
+                    TrigramWordSimilarity(search, Unaccent("original_title")),
                 ),
                 # Breaks ties: "Hobbit" before "A Hobbit Cookbook" when searching "hobbit".
                 closeness=Greatest(
-                    TrigramSimilarity("title", search),
-                    TrigramSimilarity("original_title", search),
+                    TrigramSimilarity(Unaccent("title"), search),
+                    TrigramSimilarity(Unaccent("original_title"), search),
                 ),
             )
             queryset = queryset.filter(literal | Q(match__gte=FUZZY_SEARCH_THRESHOLD))
@@ -203,11 +221,13 @@ def filter_works(queryset, params, user):
     if year_to is not None:
         queryset = queryset.filter(release_date__year__lte=year_to)
 
-    if creator := " ".join(params.get("creator", "").split()):
+    if creator := plain(" ".join(params.get("creator", "").split())):
         # All words must match the same person, so "Phil Herbert" finds nobody.
         people = Person.objects.all()
         for term in creator.split()[:5]:
-            people = people.filter(Q(first_name__icontains=term) | Q(last_name__icontains=term))
+            people = people.filter(
+                Q(first_name__unaccent__icontains=term) | Q(last_name__unaccent__icontains=term)
+            )
         queryset = queryset.filter(credits__person__in=people)
 
     if tag := params.get("tag"):
@@ -603,8 +623,8 @@ class FranchiseViewSet(viewsets.ReadOnlyModelViewSet):
         if self.action == "retrieve":
             return franchises_with_works()
         queryset = Franchise.objects.order_by("name", "id")
-        for term in self.request.query_params.get("search", "").split()[:5]:
-            queryset = queryset.filter(name__icontains=term)
+        for term in plain(self.request.query_params.get("search", "")).split()[:5]:
+            queryset = queryset.filter(name__unaccent__icontains=term)
         return queryset
 
     def get_serializer_class(self):
