@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState } from 'react'
 import { LayoutGrid, List as ListIcon, Plus, Search, Tags } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { libraryApi, type LibraryEntry, type Ownership } from '@/api/library'
+import { libraryApi, type LibraryEntry, type LibraryStatus, type Ownership } from '@/api/library'
 import type { MediaType, Work } from '@/api/works'
 import { WorkFormDialog } from '@/components/works/WorkFormDialog'
 import { MEDIA_TYPE_LABELS } from '@/components/media/WorkCover'
 import { describeApiError } from '@/utils/apiError'
+import { plainText } from '@/utils/text'
 import { EntryCard } from './EntryCard'
 import { EntryEditorDialog } from './EntryEditorDialog'
 import { ListsPanel, type Section } from './ListsPanel'
@@ -35,15 +36,19 @@ const readView = (): 'compact' | 'expanded' => {
 
 interface LibraryPageProps {
   onSelectMedia: (id: number) => void
+  // Opens the page on one of the status sections (the links on the home page).
+  initialStatus?: LibraryStatus | null
 }
 
-export const LibraryPage = ({ onSelectMedia }: LibraryPageProps) => {
+export const LibraryPage = ({ onSelectMedia, initialStatus = null }: LibraryPageProps) => {
   const { lists, setLists, tags, setTags, error: metaError } = useLibraryMeta()
   const [entries, setEntries] = useState<LibraryEntry[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  const [section, setSection] = useState<Section>({ kind: 'all' })
+  const [section, setSection] = useState<Section>(
+    initialStatus ? { kind: 'status', status: initialStatus } : { kind: 'all' }
+  )
   const [mediaType, setMediaType] = useState<MediaType | ''>('')
   const [ownership, setOwnership] = useState<Ownership>('')
   const [tagId, setTagId] = useState<number | null>(null)
@@ -82,7 +87,8 @@ export const LibraryPage = ({ onSelectMedia }: LibraryPageProps) => {
   }
 
   const visible = useMemo(() => {
-    const needle = query.trim().toLowerCase()
+    // Accents are ignored, like in the catalogue search: "motley" finds "Mötley Crüe".
+    const needle = plainText(query.trim())
     const matches = entries.filter((entry) => {
       if (section.kind === 'status' && entry.status !== section.status) return false
       if (section.kind === 'list' && !entry.lists.includes(section.id)) return false
@@ -90,7 +96,7 @@ export const LibraryPage = ({ onSelectMedia }: LibraryPageProps) => {
       if (ownership && entry.ownership !== ownership) return false
       if (tagId !== null && !entry.tags.includes(tagId)) return false
       if (needle) {
-        const haystack = [entry.work_detail.title, ...entry.work_detail.creators].join(' ').toLowerCase()
+        const haystack = plainText([entry.work_detail.title, ...entry.work_detail.creators].join(' '))
         if (!needle.split(/\s+/).every((word) => haystack.includes(word))) return false
       }
       return true

@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { worksApi, type Franchise } from '@/api/works'
 import { describeApiError } from '@/utils/apiError'
 import { CollectionStrip } from './CollectionStrip'
+import { worksLabel } from '@/utils/text'
 
 interface FranchisePageProps {
   franchiseId: number
@@ -59,7 +60,8 @@ export const FranchisePage = ({ franchiseId, onBack, onSelectMedia }: FranchiseP
           <div>
             <h1 className="text-3xl font-extrabold tracking-tight text-[#3B2A1E]">{franchise.name}</h1>
             <p className="text-sm text-[#7D6149]">
-              {total} {total === 1 ? 'dzieło' : 'dzieł'} w {franchise.collections.length} seriach
+              {worksLabel(total)} w {franchise.collections.length}{' '}
+              {franchise.collections.length === 1 ? 'serii' : 'seriach'}
             </p>
           </div>
 

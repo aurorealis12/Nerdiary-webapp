@@ -11,7 +11,7 @@ export const MEDIA_TYPE_LABELS: Record<MediaType, string> = {
   comic: 'Komiks',
 }
 
-const MEDIA_TYPE_ICONS: Record<MediaType, typeof Film> = {
+export const MEDIA_TYPE_ICONS: Record<MediaType, typeof Film> = {
   book: BookOpen,
   movie: Film,
   series: Tv,

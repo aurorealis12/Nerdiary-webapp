@@ -14,6 +14,7 @@ import { InboxPage } from '@/components/social/InboxPage'
 import { FriendsPage } from '@/components/social/FriendsPage'
 import { CommunityPage } from '@/components/social/CommunityPage'
 import type { MediaType } from '@/api/works'
+import type { LibraryStatus } from '@/api/library'
 
 // The reset link from the email opens /reset-hasla?uid=...&token=...
 const getResetParams = () => {
@@ -27,6 +28,8 @@ const AppContent = () => {
   const [selectedMediaId, setSelectedMediaId] = useState<number | null>(null)
   const [profileUsername, setProfileUsername] = useState<string | null>(null)
   const [libraryOpen, setLibraryOpen] = useState(false)
+  // The status section the library opens on; null is the whole library.
+  const [libraryStatus, setLibraryStatus] = useState<LibraryStatus | null>(null)
   const [franchiseId, setFranchiseId] = useState<number | null>(null)
   // The browse page; `visit` remounts it, so a link in the header starts with fresh filters.
   const [browse, setBrowse] = useState<{ mediaType: MediaType | null; visit: number } | null>(null)
@@ -63,6 +66,12 @@ const AppContent = () => {
     if (accountId !== null) closePages()
   }
 
+  const openLibrary = (status: LibraryStatus | null = null) => {
+    closePages()
+    setLibraryStatus(status)
+    setLibraryOpen(true)
+  }
+
   const openProfile = (username: string) => {
     closePages()
     setProfileUsername(username)
@@ -78,10 +87,7 @@ const AppContent = () => {
       <Header
         onHomeClick={closePages}
         onProfileClick={() => user && openProfile(user.username)}
-        onLibraryClick={() => {
-          closePages()
-          setLibraryOpen(true)
-        }}
+        onLibraryClick={() => openLibrary()}
         onInboxClick={() => {
           closePages()
           setInboxOpen(true)
@@ -137,7 +143,11 @@ const AppContent = () => {
               onSelectMedia={(id) => setSelectedMediaId(id)}
             />
           ) : shownLibrary ? (
-            <LibraryPage onSelectMedia={(id) => setSelectedMediaId(id)} />
+            <LibraryPage
+              key={libraryStatus ?? 'all'}
+              initialStatus={libraryStatus}
+              onSelectMedia={(id) => setSelectedMediaId(id)}
+            />
           ) : shownInbox ? (
             <InboxPage onSelectMedia={(id) => setSelectedMediaId(id)} onOpenProfile={openProfile} />
           ) : shownFriends ? (
@@ -151,7 +161,11 @@ const AppContent = () => {
               onSelectMedia={(id) => setSelectedMediaId(id)}
             />
           ) : user ? (
-            <UserHome onSelectMedia={(id) => setSelectedMediaId(id)} onOpenProfile={openProfile} />
+            <UserHome
+              onSelectMedia={(id) => setSelectedMediaId(id)}
+              onOpenProfile={openProfile}
+              onOpenLibrary={openLibrary}
+            />
           ) : (
             <GuestHome onSelectMedia={(id) => setSelectedMediaId(id)} />
           )}

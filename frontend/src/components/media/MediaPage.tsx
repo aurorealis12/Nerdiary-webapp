@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import {
-  Film,
   Star,
   Plus,
   Send,
@@ -16,7 +15,7 @@ import { worksApi, releaseYear, formatDuration, type MusicKind, type Work } from
 import { libraryApi, type LibraryEntry, type LibraryStatus } from '@/api/library'
 import { useAuth } from '@/contexts/AuthContext'
 import { ApiError } from '@/utils/apiError'
-import { WorkCover, MEDIA_TYPE_LABELS } from '@/components/media/WorkCover'
+import { WorkCover, MEDIA_TYPE_ICONS, MEDIA_TYPE_LABELS } from '@/components/media/WorkCover'
 import { EntryEditorDialog } from '@/components/library/EntryEditorDialog'
 import { useLibraryMeta } from '@/components/library/useLibraryMeta'
 import { WorkFormDialog } from '@/components/works/WorkFormDialog'
@@ -168,6 +167,7 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia, onOpenFranchise, onO
   const currentUserRating = libraryEntry?.rating ?? 0
   const isOwnWork = Boolean(user && work.created_by === user.username)
   const year = releaseYear(work)
+  const TypeIcon = MEDIA_TYPE_ICONS[work.media_type]
   const music = work.music
   // One row per role, for example "autor: Frank Herbert".
   const creatorRows = CREATOR_ROLES.map(([role, label]) => ({
@@ -264,7 +264,7 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia, onOpenFranchise, onO
                   {work.title}
                 </h1>
                 <span className="inline-flex items-center gap-1 rounded-lg border border-[#CBB9A3] bg-[#FAF6F0] px-2.5 py-1 text-xs font-semibold text-[#6B4423]">
-                  <Film className="h-4 w-4" />
+                  <TypeIcon className="h-4 w-4" />
                   {MEDIA_TYPE_LABELS[work.media_type]}
                 </span>
               </div>
