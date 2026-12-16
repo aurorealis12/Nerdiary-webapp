@@ -30,8 +30,9 @@ Search results use `EXTERNAL_SEARCH_CACHE_SECONDS` (also short). Both can be cha
   redirects are not followed, ids are checked against a pattern before they go into an address.
   MusicBrainz and Open Library calls are spaced (1/s and 3/s per process), IGDB 4/s.
 - Search, import and the live cache: `library/external.py`; endpoints in `LIBRARY_API.md`.
-- A source that fails is not asked again for `EXTERNAL_FAILURE_CACHE_SECONDS` (60 s). MusicBrainz answers
-  503 when its whole server is busy; it is asked once more after a second.
+- A source that fails is not asked again for `EXTERNAL_FAILURE_CACHE_SECONDS` (60 s). Before that, a source
+  that times out, cannot be reached or answers 429, 502, 503 or 504 (busy, e.g. MusicBrainz's whole
+  server) is asked once more after a second.
 - "Popular" (`GET /api/external/popular/`): TMDB discover sorted by popularity (at least 100 votes; series
   without talk shows, news, reality and soaps), IGDB the games with the most ratings, Open Library the daily
   trending books, or the works of a subject (sorted by editions), comics from the `comics` subject.

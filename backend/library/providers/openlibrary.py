@@ -22,7 +22,13 @@ MIN_INTERVAL = 0.34
 SEARCH_FIELDS = "key,title,author_name,first_publish_year,cover_i"
 WORK_KEY = re.compile(r"^/works/(OL[1-9][0-9]{0,9}W)$")
 # Open Library subjects for our genre keys (providers/genres.py); others are tried as they are.
-SUBJECTS = {"comedy": "humor", "science fiction": "science_fiction", "rpg": "role_playing_games"}
+SUBJECTS = {
+    "comedy": "humor",
+    "science fiction": "science_fiction",
+    "rpg": "role_playing_games",
+    "history": "historical_fiction",
+    "thriller": "thrillers",
+}
 SUBJECT = re.compile(r"^[a-z][a-z_]{1,40}$")
 
 

@@ -17,6 +17,7 @@ from .providers import NotFound, ProviderError, http
 from .providers.igdb import TOKEN_CACHE_KEY, IGDBProvider, apicalypse_text
 from .providers.musicbrainz import MusicBrainzProvider, lucene_text
 from .providers.openlibrary import OpenLibraryProvider
+from .providers import genres
 from .providers.tmdb import TMDBProvider
 
 User = get_user_model()
@@ -74,11 +75,12 @@ TMDB_SEARCH = {"results": [
 ]}
 
 
+@mock.patch("library.providers.http.time.sleep")
 class HttpHelperTests(SimpleTestCase):
     def response(self, body: bytes):
         return mock.MagicMock(__enter__=lambda s: io.BytesIO(body), __exit__=lambda *a: False)
 
-    def test_only_https_and_known_hosts(self):
+    def test_only_https_and_known_hosts(self, sleep):
         with mock.patch.object(http._opener, "open") as opener:
             for url in (
                 "http://api.themoviedb.org/3/movie/1",
@@ -90,7 +92,7 @@ class HttpHelperTests(SimpleTestCase):
                     http.request_json(url)
             opener.assert_not_called()
 
-    def test_sends_user_agent_and_decodes_json(self):
+    def test_sends_user_agent_and_decodes_json(self, sleep):
         with mock.patch.object(http._opener, "open", return_value=self.response(b'{"ok": 1}')) as opener:
             self.assertEqual(http.request_json("https://openlibrary.org/search.json", params={"q": "a b"}), {"ok": 1})
         request = opener.call_args.args[0]
@@ -99,12 +101,29 @@ class HttpHelperTests(SimpleTestCase):
         self.assertEqual(opener.call_args.kwargs["timeout"], 5)
 
     @override_settings(EXTERNAL_MAX_RESPONSE_BYTES=10)
-    def test_too_large_response(self):
+    def test_too_large_response(self, sleep):
         with mock.patch.object(http._opener, "open", return_value=self.response(b'{"a": "' + b"x" * 20 + b'"}')):
             with self.assertRaises(ProviderError):
                 http.request_json("https://openlibrary.org/x.json")
 
-    def test_errors(self):
+    def test_busy_or_silent_source_is_asked_once_more(self, sleep):
+        busy = urllib.error.HTTPError("u", 503, "Busy", {}, None)
+        with mock.patch.object(http._opener, "open", side_effect=[busy, self.response(b"[1]")]) as opener:
+            self.assertEqual(http.request_json("https://musicbrainz.org/ws/2/x"), [1])
+        self.assertEqual(opener.call_count, 2)
+        with mock.patch.object(http._opener, "open", side_effect=[TimeoutError(), self.response(b"[2]")]):
+            self.assertEqual(http.request_json("https://api.themoviedb.org/3/x"), [2])
+        with mock.patch.object(http._opener, "open", side_effect=[busy, busy]) as opener:
+            with self.assertRaises(ProviderError) as caught:
+                http.request_json("https://musicbrainz.org/ws/2/x")
+        self.assertEqual((caught.exception.status, opener.call_count), (503, 2))
+        bad_key = urllib.error.HTTPError("u", 401, "Unauthorized", {}, None)
+        with mock.patch.object(http._opener, "open", side_effect=bad_key) as opener:
+            with self.assertRaises(ProviderError):
+                http.request_json("https://api.themoviedb.org/3/x")
+        self.assertEqual(opener.call_count, 1)  # not a passing problem
+
+    def test_errors(self, sleep):
         not_found = urllib.error.HTTPError("u", 404, "Not Found", {}, None)
         with mock.patch.object(http._opener, "open", side_effect=not_found):
             with self.assertRaises(NotFound):
@@ -121,7 +140,7 @@ class HttpHelperTests(SimpleTestCase):
             with self.assertRaises(ProviderError):
                 http.request_json("https://openlibrary.org/x.json")
 
-    def test_redirects_are_not_followed(self):
+    def test_redirects_are_not_followed(self, sleep):
         handler = http._NoRedirects()
         self.assertIsNone(handler.redirect_request(None, None, 302, "Found", {}, "https://evil.example/"))
 
@@ -669,25 +688,41 @@ class PopularTests(ExternalTestCase):
         self.assertEqual(self.popular().status_code, 403)
 
 
-class MusicBrainzRetryTests(ExternalTestCase):
-    def test_busy_server_is_asked_once_more(self):
-        answers = iter([ProviderError("HTTP 503", status=503), {"release-groups": [MusicBrainzTests.GROUP]}])
 
-        def groups(url, kwargs):
-            answer = next(answers)
-            if isinstance(answer, Exception):
-                raise answer
-            return answer
+class GenreBrowseTests(APITestCase):
+    def setUp(self):
+        self.adventure = Genre.objects.create(name="Adventure")
+        self.przygodowy = Genre.objects.create(name="Przygodowy")
+        self.jazz = Genre.objects.create(name="Jazz")
+        self.own = Genre.objects.create(name="Tylko moje")
+        film = Work.objects.create(title="Film", media_type=Work.MediaType.MOVIE)
+        film.genres.add(self.adventure)
+        album = Work.objects.create(title="Album", media_type=Work.MediaType.MUSIC)
+        album.genres.add(self.jazz)
+        owner = User.objects.create_user(username="ola", password="x")
+        mine = Work.objects.create(title="Moje", media_type=Work.MediaType.MOVIE, created_by=owner)
+        mine.genres.add(self.own)
 
-        fake = fake_http(self, [("release-group", groups)])
-        with mock.patch("library.providers.musicbrainz.time.sleep") as sleep:
-            results = MusicBrainzProvider().search("OK Computer", "music")
-        self.assertEqual([r.external_id for r in results], [MBID])
-        self.assertEqual(len(fake.calls), 2)
-        sleep.assert_called_once()
+    def genres(self, *types):
+        response = self.client.get(reverse("genre-browse"), {"type": list(types)})
+        self.assertEqual(response.status_code, 200)
+        return {entry["name"]: sorted(entry["ids"]) for entry in response.data}
 
-    def test_still_busy_gives_up(self):
-        fake = fake_http(self, [("release-group", ProviderError("HTTP 503", status=503))])
-        with mock.patch("library.providers.musicbrainz.time.sleep"):
-            self.assertEqual(self.search("OK Computer", "music").status_code, 503)
-        self.assertEqual(len(fake.calls), 2)
+    def test_one_genre_with_both_names(self):
+        movie = self.genres("movie")
+        self.assertEqual(movie["Przygodowy"], sorted([self.adventure.id, self.przygodowy.id]))
+        self.assertNotIn("Adventure", movie)
+        self.assertIn("Kryminał", movie)  # offered for films, not in the catalogue yet
+        self.assertEqual(movie["Kryminał"], [])
+
+    def test_genres_depend_on_the_type(self):
+        music = self.genres("music")
+        self.assertEqual(music["Jazz"], [self.jazz.id])
+        self.assertNotIn("Przygodowy", music)
+        self.assertNotIn("Jazz", self.genres("game"))
+        self.assertNotIn("Tylko moje", self.genres("movie"))  # private works do not count
+        self.assertIn("RPG", self.genres("game"))
+
+    def test_without_a_type_every_genre_once(self):
+        names = list(self.genres())
+        self.assertEqual(len(names), len({genres.key(n) for n in names}))

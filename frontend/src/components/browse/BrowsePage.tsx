@@ -7,7 +7,7 @@ import {
   releaseYear,
   workCreators,
   worksApi,
-  type Genre,
+  type BrowseGenre,
   type MediaType,
   type Work,
   type WorkOrdering,
@@ -58,7 +58,7 @@ export const BrowsePage = ({ initialMediaType = null, onSelectMedia }: BrowsePag
 
   const [query, setQuery] = useState('')
   const [mediaTypes, setMediaTypes] = useState<MediaType[]>(initialMediaType ? [initialMediaType] : [])
-  const [genreIds, setGenreIds] = useState<number[]>([])
+  const [genreKeys, setGenreKeys] = useState<string[]>([])
   const [yearFrom, setYearFrom] = useState('')
   const [yearTo, setYearTo] = useState('')
   const [creator, setCreator] = useState('')
@@ -66,7 +66,7 @@ export const BrowsePage = ({ initialMediaType = null, onSelectMedia }: BrowsePag
   // null: chosen automatically (the best match when searching, else the most popular).
   const [sort, setSort] = useState<SortChoice | null>(null)
 
-  const [genres, setGenres] = useState<Genre[]>([])
+  const [genres, setGenres] = useState<BrowseGenre[]>([])
   const [tags, setTags] = useState<Tag[]>([])
   const [works, setWorks] = useState<Work[]>([])
   const [count, setCount] = useState(0)
@@ -84,10 +84,15 @@ export const BrowsePage = ({ initialMediaType = null, onSelectMedia }: BrowsePag
   const effectiveSort: SortChoice =
     sort === null || (sort === 'match' && !searching) ? (searching ? 'match' : 'popular') : sort
 
+  // Genres of the chosen types only; a genre left out by a type change no longer filters.
+  const chosenGenres = genres.filter((genre) => genreKeys.includes(genre.key))
+  const genreIds = chosenGenres.flatMap((genre) => genre.ids)
+
   const filters = {
     search: searching ? term : undefined,
     media_types: mediaTypes,
-    genres: genreIds,
+    // Chosen genres none of our works has: no catalogue work matches (id 0 does not exist).
+    genres: chosenGenres.length > 0 && genreIds.length === 0 ? [0] : genreIds,
     year_from: toYear(debouncedYearFrom),
     year_to: toYear(debouncedYearTo),
     creator: debouncedCreator || undefined,
@@ -101,12 +106,21 @@ export const BrowsePage = ({ initialMediaType = null, onSelectMedia }: BrowsePag
   const page = pageState.key === filtersKey ? pageState.page : 1
   const pageCount = Math.max(1, Math.ceil(count / BROWSE_PAGE_SIZE))
 
+  const typesKey = mediaTypes.join(',')
   useEffect(() => {
+    let cancelled = false
     worksApi
-      .getGenres()
-      .then(setGenres)
-      .catch(() => setGenres([]))
-  }, [])
+      .getBrowseGenres(typesKey ? (typesKey.split(',') as MediaType[]) : [])
+      .then((data) => {
+        if (!cancelled) setGenres(data)
+      })
+      .catch(() => {
+        if (!cancelled) setGenres([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [typesKey])
 
   useEffect(() => {
     if (!user) return undefined
@@ -158,7 +172,7 @@ export const BrowsePage = ({ initialMediaType = null, onSelectMedia }: BrowsePag
   const hasFilters =
     query.trim() !== '' ||
     mediaTypes.length > 0 ||
-    genreIds.length > 0 ||
+    chosenGenres.length > 0 ||
     yearFrom !== '' ||
     yearTo !== '' ||
     creator.trim() !== '' ||
@@ -167,7 +181,7 @@ export const BrowsePage = ({ initialMediaType = null, onSelectMedia }: BrowsePag
   const resetFilters = () => {
     setQuery('')
     setMediaTypes([])
-    setGenreIds([])
+    setGenreKeys([])
     setYearFrom('')
     setYearTo('')
     setCreator('')
@@ -267,12 +281,12 @@ export const BrowsePage = ({ initialMediaType = null, onSelectMedia }: BrowsePag
           <legend className="mb-2 text-xs font-bold tracking-wide text-[#7D6149] uppercase">Gatunki</legend>
           <ul className="flex max-h-72 flex-col gap-1 overflow-y-auto pr-1">
             {genres.map((genre) => (
-              <li key={genre.id}>
+              <li key={genre.key}>
                 <label className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-sm text-[#3B2A1E] hover:bg-[#E8DEC8]">
                   <input
                     type="checkbox"
-                    checked={genreIds.includes(genre.id)}
-                    onChange={() => setGenreIds((current) => toggle(current, genre.id))}
+                    checked={genreKeys.includes(genre.key)}
+                    onChange={() => setGenreKeys((current) => toggle(current, genre.key))}
                     className="h-3.5 w-3.5 accent-[#6B4423]"
                   />
                   {genre.name}
@@ -428,7 +442,7 @@ export const BrowsePage = ({ initialMediaType = null, onSelectMedia }: BrowsePag
             <ExternalResults
               term={term}
               mediaTypes={mediaTypes}
-              genreNames={genres.filter((genre) => genreIds.includes(genre.id)).map((genre) => genre.name)}
+              genreNames={chosenGenres.map((genre) => genre.name)}
               yearFrom={toYear(debouncedYearFrom)}
               yearTo={toYear(debouncedYearTo)}
               shownIds={works.map((work) => work.id)}

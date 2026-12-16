@@ -33,6 +33,52 @@ ALIASES = {
     "role-playing": "rpg",
     "strategia": "strategy",
     "przygodowa": "adventure",
+    "strzelanka": "shooter",
+    "bijatyka": "fighting",
+    "platformowka": "platform",
+    "logiczna": "puzzle",
+    "wyscigi": "racing",
+    "symulator": "simulator",
+    "sportowa": "sport",
+    "taktyczna": "tactical",
+    "zrecznosciowa": "arcade",
+    "karciana i planszowa": "board game",
+    "muzyczna": "music",
+    "biografia": "biography",
+    "literatura dziecieca": "children",
+    "poezja": "poetry",
+    "elektroniczna": "electronic",
+    "klasyczna": "classical",
+    "hip-hop": "hip hop",
+    "superbohaterowie": "superheroes",
+}
+
+# The genres offered on "Przeglądaj" for each media type: the ones the type's source can filter by
+# (TMDB, IGDB, Open Library subjects), in Polish. Music: common ones, for our catalogue only.
+BROWSE_GENRES = {
+    "movie": [
+        "Akcja", "Animacja", "Dokumentalny", "Dramat", "Familijny", "Fantasy", "Historyczny", "Horror",
+        "Komedia", "Kryminał", "Muzyczny", "Przygodowy", "Romans", "Sci-Fi", "Tajemnica", "Thriller",
+        "Western", "Wojenny",
+    ],
+    "series": [
+        "Akcja", "Animacja", "Dokumentalny", "Dramat", "Familijny", "Fantasy", "Komedia", "Kryminał",
+        "Przygodowy", "Sci-Fi", "Tajemnica", "Western", "Wojenny",
+    ],
+    "game": [
+        "Bijatyka", "Hack and slash", "Indie", "Karciana i planszowa", "Logiczna", "MOBA", "Muzyczna",
+        "Platformówka", "Point-and-click", "Przygodowy", "RPG", "Sportowa", "Strategia", "Strzelanka",
+        "Symulator", "Taktyczna", "Visual novel", "Wyścigi", "Zręcznościowa",
+    ],
+    "book": [
+        "Biografia", "Fantasy", "Historyczny", "Horror", "Komedia", "Kryminał", "Literatura dziecięca",
+        "Poezja", "Romans", "Sci-Fi", "Tajemnica", "Thriller",
+    ],
+    "comic": ["Fantasy", "Horror", "Komedia", "Manga", "Sci-Fi", "Superbohaterowie"],
+    "music": [
+        "Blues", "Country", "Elektroniczna", "Folk", "Hip-hop", "Jazz", "Klasyczna", "Metal", "Pop",
+        "Punk", "Reggae", "Rock", "Soul",
+    ],
 }
 
 

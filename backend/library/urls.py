@@ -13,6 +13,7 @@ router.register("recommendations", views.RecommendationViewSet, basename="recomm
 
 urlpatterns = [
     path("genres/", views.GenreListView.as_view(), name="genre-list"),
+    path("genres/browse/", views.GenreBrowseView.as_view(), name="genre-browse"),
     path("external/search/", external_views.ExternalSearchView.as_view(), name="external-search"),
     path("external/popular/", external_views.ExternalPopularView.as_view(), name="external-popular"),
     path("external/import/", external_views.ExternalImportView.as_view(), name="external-import"),
