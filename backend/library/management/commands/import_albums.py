@@ -1,9 +1,10 @@
 """Imports albums from a MusicBrainz "release" JSON dump (one JSON object per line).
 
 The dump is read as a stream, line by line, and can stay compressed (.gz, .bz2, .xz), so a
-huge file never has to fit in memory or be unpacked first. Only the core data of MusicBrainz is
-used (CC0): titles, artists, dates, labels, tracks and the curated genres. User supplied
-annotations and tags are not imported, and covers are only linked, never downloaded. See MUSIC_IMPORT.md.
+huge file never has to fit in memory or be unpacked first. Used: the core data of MusicBrainz (CC0:
+titles, artists, dates, labels, tracks) and the curated genres (genre associations are CC BY-NC-SA,
+see EXTERNAL_SOURCES.md). Free user tags and annotations are not imported, and covers are only
+linked, never downloaded. See MUSIC_IMPORT.md.
 """
 
 import bz2
@@ -412,6 +413,10 @@ class Command(BaseCommand):
                 release_date=release_date,
                 created_by=None,
                 cover_url=cover_link(release_id, group_id) if self.options["link_covers"] else "",
+                # The same source and id as an album added with "Znajdź w internecie".
+                # Only a release group id: that is what the live lookup asks MusicBrainz for.
+                external_source=Work.ExternalSource.MUSICBRAINZ if group_id else "",
+                external_id=str(group_id) if group_id else "",
             )
             details = MusicDetails.objects.create(
                 work=work, kind=kind, label=extract_label_name(item), musicbrainz_id=import_id

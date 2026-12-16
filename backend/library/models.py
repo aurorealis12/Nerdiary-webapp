@@ -61,11 +61,33 @@ class Work(models.Model):
     genres = models.ManyToManyField(Genre, blank=True, related_name="works")
     people = models.ManyToManyField(Person, through="Credit", related_name="works")
 
+    class ExternalSource(models.TextChoices):
+        TMDB = "tmdb", "TMDB"
+        IGDB = "igdb", "IGDB"
+        OPENLIBRARY = "openlibrary", "Open Library"
+        MUSICBRAINZ = "musicbrainz", "MusicBrainz"
+
+    # Where a catalogue work was imported from (empty for works added by hand). The description and
+    # the cover link are fetched live from the source, see EXTERNAL_SOURCES.md.
+    external_source = models.CharField(max_length=12, choices=ExternalSource, blank=True, editable=False)
+    external_id = models.CharField(max_length=64, blank=True, editable=False)
+
     class Meta:
         # Trigram indexes (pg_trgm) for `title__icontains`, which Django turns into UPPER(title) LIKE ...
         indexes = [
             GinIndex(OpClass(Upper("title"), name="gin_trgm_ops"), name="work_title_trgm"),
             GinIndex(OpClass(Upper("original_title"), name="gin_trgm_ops"), name="work_original_title_trgm"),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["external_source", "external_id"],
+                condition=~Q(external_source=""),
+                name="unique_external_work",
+            ),
+            models.CheckConstraint(
+                condition=Q(external_source="", external_id="") | (~Q(external_source="") & ~Q(external_id="")),
+                name="external_source_with_id",
+            ),
         ]
 
     def __str__(self):

@@ -9,6 +9,7 @@ import { worksApi, workCreators, type Genre, type MediaType, type Work } from '@
 import { MEDIA_TYPE_LABELS } from '@/components/media/mediaTypes'
 import { MEDIA_TYPE_ORDER, selectClass } from '@/components/library/constants'
 import { describeApiError } from '@/utils/apiError'
+import { ExternalSearch } from '@/components/works/ExternalSearch'
 
 const MAX_COVER_SIZE = 5 * 1024 * 1024 // the same limit as in the backend
 const COVER_TYPES = ['image/jpeg', 'image/png', 'image/webp']
@@ -31,8 +32,17 @@ interface WorkFormDialogProps {
   onClose: () => void
 }
 
+type Mode = 'external' | 'own'
+
+const MODES: { id: Mode; label: string }[] = [
+  { id: 'external', label: 'Znajdź w internecie' },
+  { id: 'own', label: 'Dodaj własne' },
+]
+
 export const WorkFormDialog = ({ work, initialTitle = '', onSaved, onClose }: WorkFormDialogProps) => {
   const fileInput = useRef<HTMLInputElement>(null)
+  // A new work is first searched for in the external catalogues; editing is always the form.
+  const [mode, setMode] = useState<Mode>(work ? 'own' : 'external')
   const initialYear = work?.release_date?.slice(0, 4) ?? ''
 
   const [mediaType, setMediaType] = useState<MediaType>(work?.media_type ?? 'book')
@@ -124,15 +134,57 @@ export const WorkFormDialog = ({ work, initialTitle = '', onSaved, onClose }: Wo
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="border-none bg-transparent p-0 shadow-none sm:max-w-lg">
-        <DialogTitle className="sr-only">{work ? 'Edycja dzieła' : 'Dodaj własne dzieło'}</DialogTitle>
+        <DialogTitle className="sr-only">{work ? 'Edycja dzieła' : 'Dodaj dzieło'}</DialogTitle>
         <Card className="max-h-[88vh] overflow-y-auto border-[#D5C5B2] bg-[#FAF6F0] text-[#3B2A1E]">
-          <form onSubmit={handleSubmit}>
-            <CardHeader>
-              <CardTitle>{work ? 'Edytuj dzieło' : 'Dodaj własne dzieło'}</CardTitle>
+          <CardHeader className="space-y-3">
+            <CardTitle>{work ? 'Edytuj dzieło' : 'Dodaj dzieło'}</CardTitle>
+            {!work && (
+              <div
+                role="tablist"
+                className="flex w-fit rounded-lg border border-[#D5C5B2] bg-[#F3ECE1] p-0.5 text-sm font-semibold"
+              >
+                {MODES.map(({ id, label }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={mode === id}
+                    onClick={() => setMode(id)}
+                    className={`cursor-pointer rounded-md px-3 py-1.5 transition-colors ${
+                      mode === id ? 'bg-[#6B4423] text-[#FAF6F0]' : 'text-[#4A3525] hover:bg-[#E8DEC8]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {mode === 'own' && (
               <CardDescription>
                 Własne dzieła widzisz tylko Ty. Nie trafiają do wspólnego katalogu.
               </CardDescription>
-            </CardHeader>
+            )}
+          </CardHeader>
+
+          {mode === 'external' ? (
+            <>
+              <CardContent>
+                <ExternalSearch
+                  initialQuery={initialTitle}
+                  onAdded={(added) => {
+                    onSaved(added)
+                    onClose()
+                  }}
+                />
+              </CardContent>
+              <CardFooter>
+                <Button type="button" variant="ghost" className="flex-1" onClick={onClose}>
+                  Anuluj
+                </Button>
+              </CardFooter>
+            </>
+          ) : (
+          <form onSubmit={handleSubmit}>
 
             <CardContent className="space-y-4">
               {error && <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error}</div>}
@@ -267,6 +319,7 @@ export const WorkFormDialog = ({ work, initialTitle = '', onSaved, onClose }: Wo
               </Button>
             </CardFooter>
           </form>
+          )}
         </Card>
       </DialogContent>
     </Dialog>

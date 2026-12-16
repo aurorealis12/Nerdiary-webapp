@@ -172,6 +172,25 @@ PostgreSQL 13+ and on Neon) and trigram indexes on the titles. Migration `0012` 
 (trusted as well). The search compares `unaccent()` of the stored text, which the trigram indexes on
 the plain titles do not cover; that is fine at our catalogue size.
 
+## External catalogue
+
+Works can be found in external sources and added to the shared catalogue. What is stored, the
+attributions and the rate limits are in `EXTERNAL_SOURCES.md`.
+
+- `GET /api/external/search/?q=&type=` (login, 30/min): `q` at least 3 characters, `type` one of the
+  media types (movie and series: TMDB, game: IGDB, book and comic: Open Library, music: MusicBrainz).
+  Returns `{source, results: [{source, external_id, media_type, title, original_title, release_date,
+  creators, cover, source_url, work_id}]}`; `work_id` is set when the work is already in the catalogue.
+  503 with a Polish `detail` when the source is turned off (no key) or does not answer.
+- `POST /api/external/import/` with `{source, external_id, media_type?}` (login, 20/min): gets or creates
+  the catalogue work (201 created, 200 already there) and returns it like `GET /api/works/{id}/`.
+  `media_type` only chooses between the types of the source (Open Library: `book` or `comic`).
+  404 for an id the source does not know (or that has a wrong shape), 503 as above.
+- `GET /api/works/{id}/external/` (public, 60/min): `{source, external_id, available, description,
+  cover, source_url}` fetched live and cached for `EXTERNAL_LIVE_CACHE_SECONDS` (5 minutes). When the
+  source is off or down, `available` is false and `cover` is the stored link. 404 for works without
+  a source. Works have read-only `external_source` and `external_id`.
+
 ## Tags and recommendations
 
 Library entries have `tags` (ids, only your own can be assigned) and read-only `tag_names`.

@@ -1,0 +1,139 @@
+"""IGDB: games. Needs a Twitch application (client id and secret); the token is cached."""
+
+import re
+from datetime import datetime, timezone
+
+from django.conf import settings
+from django.core.cache import cache
+
+from . import http
+from .base import (
+    MAX_CREATORS,
+    MAX_GENRES,
+    MAX_RESULTS,
+    ExternalWork,
+    NotFound,
+    Provider,
+    ProviderDisabled,
+    ProviderError,
+    clean,
+    clean_text,
+    unique_names,
+)
+
+TOKEN_URL = "https://id.twitch.tv/oauth2/token"
+API = "https://api.igdb.com/v4/games"
+COVER = "https://images.igdb.com/igdb/image/upload/t_cover_big/{image_id}.jpg"
+IMAGE_ID = re.compile(r"^[a-z0-9]+$")
+SLUG = re.compile(r"^[a-z0-9-]+$")
+TOKEN_CACHE_KEY = "external:igdb:token"
+# IGDB allows 4 requests per second.
+MIN_INTERVAL = 0.25
+
+FIELDS = (
+    "name,slug,first_release_date,cover.image_id,genres.name,"
+    "involved_companies.developer,involved_companies.company.name"
+)
+
+
+def apicalypse_text(value: str) -> str:
+    """The search text inside "...": quotes, backslashes and semicolons would end the query."""
+    return " ".join(re.sub(r'["\\;]', " ", value).split())
+
+
+class IGDBProvider(Provider):
+    source = "igdb"
+    name = "IGDB"
+    media_types = ("game",)
+    id_pattern = re.compile(r"[1-9][0-9]{0,9}")
+
+    @classmethod
+    def enabled(cls) -> bool:
+        return bool(settings.IGDB_CLIENT_ID and settings.IGDB_CLIENT_SECRET)
+
+    def _token(self, refresh: bool = False) -> str:
+        token = None if refresh else cache.get(TOKEN_CACHE_KEY)
+        if token:
+            return token
+        data = http.request_json(
+            TOKEN_URL,
+            params={
+                "client_id": settings.IGDB_CLIENT_ID,
+                "client_secret": settings.IGDB_CLIENT_SECRET,
+                "grant_type": "client_credentials",
+            },
+            data=b"",
+        )
+        token = data.get("access_token") if isinstance(data, dict) else None
+        if not isinstance(token, str) or not token:
+            raise ProviderError("Twitch sent no token")
+        expires_in = data.get("expires_in") if isinstance(data.get("expires_in"), int) else 3600
+        # Tokens last about 60 days; ask for a new one a little before the old one ends.
+        cache.set(TOKEN_CACHE_KEY, token, max(60, min(expires_in - 300, 30 * 24 * 3600)))
+        return token
+
+    def _query(self, body: str) -> list:
+        if not self.enabled():
+            raise ProviderDisabled("IGDB_CLIENT_ID or IGDB_CLIENT_SECRET is not set")
+        for attempt in range(2):
+            headers = {
+                "Client-ID": settings.IGDB_CLIENT_ID,
+                "Authorization": f"Bearer {self._token(refresh=attempt > 0)}",
+                "Content-Type": "text/plain",
+            }
+            try:
+                data = http.request_json(API, headers=headers, data=body.encode(), min_interval=MIN_INTERVAL)
+            except ProviderError as error:
+                # An expired or revoked token: get a new one once.
+                if error.status == 401 and attempt == 0:
+                    continue
+                raise
+            return data if isinstance(data, list) else []
+        return []
+
+    def search(self, query: str, media_type: str) -> list[ExternalWork]:
+        text = apicalypse_text(query)
+        if not text:
+            return []
+        items = self._query(f'search "{text}"; fields {FIELDS}; limit {MAX_RESULTS};')
+        return [work for work in (self._parse(item) for item in items) if work]
+
+    def fetch(self, external_id: str) -> ExternalWork:
+        # The id was checked against id_pattern (digits only) before it got here.
+        items = self._query(f"fields {FIELDS},summary; where id = {int(external_id)}; limit 1;")
+        work = self._parse(items[0]) if items else None
+        if work is None:
+            raise NotFound()
+        return work
+
+    def _parse(self, item) -> ExternalWork | None:
+        if not isinstance(item, dict) or not isinstance(item.get("id"), int):
+            return None
+        title = clean(item.get("name"))
+        if not title:
+            return None
+        released = item.get("first_release_date")
+        cover = (item.get("cover") or {}).get("image_id") if isinstance(item.get("cover"), dict) else None
+        slug = item.get("slug")
+        companies = [c for c in item.get("involved_companies") or [] if isinstance(c, dict)]
+        developers = [c for c in companies if c.get("developer")] or companies
+        return ExternalWork(
+            source=self.source,
+            external_id=str(item["id"]),
+            media_type="game",
+            title=title,
+            release_date=(
+                datetime.fromtimestamp(released, tz=timezone.utc).date()
+                if isinstance(released, int) and 0 < released < 32503680000 else None
+            ),
+            creators=unique_names(
+                ((c.get("company") or {}).get("name") for c in developers if isinstance(c.get("company"), dict)),
+                MAX_CREATORS,
+            ),
+            genres=unique_names(
+                (g.get("name") for g in item.get("genres") or [] if isinstance(g, dict)), MAX_GENRES
+            ),
+            cover_url=COVER.format(image_id=cover) if isinstance(cover, str) and IMAGE_ID.match(cover) else "",
+            source_url=f"https://www.igdb.com/games/{slug}" if isinstance(slug, str) and SLUG.match(slug) else "",
+            description=clean_text(item.get("summary")),
+        )

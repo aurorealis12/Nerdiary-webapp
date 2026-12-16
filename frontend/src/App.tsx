@@ -13,6 +13,7 @@ import { BrowsePage } from '@/components/browse/BrowsePage'
 import { InboxPage } from '@/components/social/InboxPage'
 import { FriendsPage } from '@/components/social/FriendsPage'
 import { CommunityPage } from '@/components/social/CommunityPage'
+import { DataSourcesPage } from '@/components/layout/DataSourcesPage'
 import type { MediaType } from '@/api/works'
 import type { LibraryStatus } from '@/api/library'
 
@@ -36,6 +37,8 @@ const AppContent = () => {
   const [inboxOpen, setInboxOpen] = useState(false)
   const [friendsOpen, setFriendsOpen] = useState(false)
   const [communityOpen, setCommunityOpen] = useState(false)
+  // "Źródła danych" (attributions), open to guests too.
+  const [sourcesOpen, setSourcesOpen] = useState(false)
   const [resetParams, setResetParams] = useState(getResetParams)
 
   // Profiles and the social pages are for logged-in users only.
@@ -55,6 +58,7 @@ const AppContent = () => {
     setInboxOpen(false)
     setFriendsOpen(false)
     setCommunityOpen(false)
+    setSourcesOpen(false)
   }
 
   // When someone logs out (or the session ends), the pages they had open must not come back for
@@ -119,6 +123,8 @@ const AppContent = () => {
             <div className="flex min-h-[50vh] items-center justify-center text-sm text-[#7D6149]">
               Ładowanie sesji...
             </div>
+          ) : sourcesOpen ? (
+            <DataSourcesPage onBack={() => setSourcesOpen(false)} />
           ) : selectedMediaId !== null ? (
             <MediaPage
               mediaId={selectedMediaId}
@@ -172,7 +178,12 @@ const AppContent = () => {
         </div>
       </main>
 
-      <Footer />
+      <Footer
+        onSourcesClick={() => {
+          closePages()
+          setSourcesOpen(true)
+        }}
+      />
     </div>
   )
 }

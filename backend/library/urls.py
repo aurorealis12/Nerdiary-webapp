@@ -1,7 +1,7 @@
 from django.urls import path
 from rest_framework.routers import SimpleRouter
 
-from . import views
+from . import external_views, views
 
 router = SimpleRouter()
 router.register("works", views.WorkViewSet, basename="work")
@@ -13,6 +13,8 @@ router.register("recommendations", views.RecommendationViewSet, basename="recomm
 
 urlpatterns = [
     path("genres/", views.GenreListView.as_view(), name="genre-list"),
+    path("external/search/", external_views.ExternalSearchView.as_view(), name="external-search"),
+    path("external/import/", external_views.ExternalImportView.as_view(), name="external-import"),
     path("reviews/<int:pk>/like/", views.ReviewLikeView.as_view(), name="review-like"),
     path("feed/", views.FeedView.as_view(), name="feed"),
     path("friends/", views.FriendListView.as_view(), name="friend-list"),

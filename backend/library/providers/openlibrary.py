@@ -1,0 +1,96 @@
+"""Open Library: books and comics. No key; the User-Agent names the app and a contact (3 requests/s)."""
+
+import re
+
+from . import http
+from .base import (
+    MAX_CREATORS,
+    MAX_RESULTS,
+    ExternalWork,
+    NotFound,
+    Provider,
+    clean,
+    clean_text,
+    parse_date,
+    unique_names,
+)
+
+API = "https://openlibrary.org"
+# Covers by cover id are not rate limited (ISBN lookups are), and they are meant to be linked.
+COVER = "https://covers.openlibrary.org/b/id/{cover_id}-L.jpg"
+MIN_INTERVAL = 0.34
+SEARCH_FIELDS = "key,title,author_name,first_publish_year,cover_i"
+WORK_KEY = re.compile(r"^/works/(OL[1-9][0-9]{0,9}W)$")
+
+
+def _cover(cover_id) -> str:
+    return COVER.format(cover_id=cover_id) if isinstance(cover_id, int) and cover_id > 0 else ""
+
+
+class OpenLibraryProvider(Provider):
+    source = "openlibrary"
+    name = "Open Library"
+    media_types = ("book", "comic")
+    id_pattern = re.compile(r"OL[1-9][0-9]{0,9}W")
+
+    def _get(self, path: str, params: dict | None = None):
+        return http.request_json(f"{API}{path}", params=params, min_interval=MIN_INTERVAL)
+
+    def search(self, query: str, media_type: str) -> list[ExternalWork]:
+        data = self._get("/search.json", {"q": query, "fields": SEARCH_FIELDS, "limit": MAX_RESULTS})
+        results = []
+        for item in (data.get("docs") or [])[:MAX_RESULTS]:
+            work = self._parse_search(item, media_type)
+            if work:
+                results.append(work)
+        return results
+
+    def fetch(self, external_id: str) -> ExternalWork:
+        data = self._get(f"/works/{external_id}.json")
+        if not isinstance(data, dict) or data.get("type", {}).get("key") == "/type/redirect":
+            raise NotFound()
+        title = clean(data.get("title"))
+        if not title:
+            raise NotFound()
+        description = data.get("description")
+        if isinstance(description, dict):
+            description = description.get("value")
+        covers = [c for c in data.get("covers") or [] if isinstance(c, int) and c > 0]
+        work = ExternalWork(
+            source=self.source,
+            external_id=external_id,
+            media_type="book",
+            title=title,
+            release_date=parse_date(data.get("first_publish_date")),
+            cover_url=_cover(covers[0]) if covers else "",
+            source_url=f"https://openlibrary.org/works/{external_id}",
+            description=clean_text(description),
+        )
+        # The work record has only author keys; one search request gives the names and the year.
+        found = self._get("/search.json", {"q": f"key:/works/{external_id}", "fields": SEARCH_FIELDS, "limit": 1})
+        docs = found.get("docs") or [] if isinstance(found, dict) else []
+        if docs and isinstance(docs[0], dict):
+            work.creators = unique_names(docs[0].get("author_name") or [], MAX_CREATORS)
+            # The earliest edition's year; the work's own date is often a later edition.
+            work.release_date = parse_date(docs[0].get("first_publish_year")) or work.release_date
+            work.cover_url = work.cover_url or _cover(docs[0].get("cover_i"))
+        return work
+
+    def _parse_search(self, item, media_type: str) -> ExternalWork | None:
+        if not isinstance(item, dict):
+            return None
+        match = WORK_KEY.match(item.get("key") or "")
+        title = clean(item.get("title"))
+        if not match or not title:
+            return None
+        external_id = match.group(1)
+        return ExternalWork(
+            source=self.source,
+            external_id=external_id,
+            media_type=media_type if media_type in self.media_types else "book",
+            title=title,
+            release_date=parse_date(item.get("first_publish_year")),
+            creators=unique_names(item.get("author_name") or [], MAX_CREATORS),
+            cover_url=_cover(item.get("cover_i")),
+            source_url=f"https://openlibrary.org/works/{external_id}",
+        )

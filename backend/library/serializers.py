@@ -154,6 +154,7 @@ class WorkSerializer(CoverLinkMixin, serializers.ModelSerializer):
         fields = [
             "id", "title", "original_title", "media_type", "release_date", "description",
             "tagline", "cover", "genres", "genre_names", "credits", "music", "creators", "created_by",
+            "external_source", "external_id",
         ]
 
     def validate_cover(self, value):

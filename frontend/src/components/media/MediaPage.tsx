@@ -8,11 +8,13 @@ import {
   ArrowLeft,
   Pencil,
   Trash2,
+  ExternalLink,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { worksApi, releaseYear, formatDuration, type MusicKind, type Work } from '@/api/works'
 import { libraryApi, type LibraryEntry, type LibraryStatus } from '@/api/library'
+import { EXTERNAL_SOURCE_NAMES, externalApi, type ExternalDetails } from '@/api/external'
 import { useAuth } from '@/contexts/AuthContext'
 import { ApiError } from '@/utils/apiError'
 import { WorkCover } from '@/components/media/WorkCover'
@@ -76,6 +78,9 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia, onOpenFranchise, onO
   const [reviewsVersion, setReviewsVersion] = useState(0)
   const [reviewOpen, setReviewOpen] = useState(false)
   const [sendOpen, setSendOpen] = useState(false)
+  // The description and cover of an imported work, fetched live from its source (never stored).
+  const [external, setExternal] = useState<ExternalDetails | null>(null)
+  const [externalLoading, setExternalLoading] = useState(false)
 
   useEffect(() => {
     setIsLoading(true)
@@ -103,6 +108,23 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia, onOpenFranchise, onO
       .catch(() => setError('Nie znaleziono takiego dzieła.'))
       .finally(() => setIsLoading(false))
   }, [mediaId, user])
+
+  const workId = work?.id
+  const workSource = work?.external_source
+  useEffect(() => {
+    setExternal(null)
+    if (!workId || !workSource) return undefined
+    let cancelled = false
+    setExternalLoading(true)
+    externalApi
+      .getDetails(workId)
+      .then((data) => !cancelled && setExternal(data))
+      .catch(() => !cancelled && setExternal(null))
+      .finally(() => !cancelled && setExternalLoading(false))
+    return () => {
+      cancelled = true
+    }
+  }, [workId, workSource])
 
   const describeError = (err: unknown) =>
     err instanceof ApiError ? err.message : 'Nie udało się zapisać zmian. Spróbuj ponownie.'
@@ -239,7 +261,11 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia, onOpenFranchise, onO
           {/* LEWA: PLAKAT / OKŁADKA */}
           <div className="md:col-span-4 lg:col-span-3">
             <div className="group relative flex aspect-2/3 w-full flex-col justify-between overflow-hidden rounded-xl border border-[#CBB9A3] p-4 text-[#FAF6F0] shadow-sm">
-              <WorkCover cover={work.cover} title={work.title} mediaType={work.media_type} />
+              <WorkCover
+                cover={(external?.available && external.cover) || work.cover}
+                title={work.title}
+                mediaType={work.media_type}
+              />
               <div className="absolute inset-0 bg-gradient-to-b from-stone-900/30 via-transparent to-stone-950/85" />
 
               {work.genre_names.length > 0 && (
@@ -524,9 +550,33 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia, onOpenFranchise, onO
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-sm leading-relaxed text-[#4A3525] sm:text-base">
-              {work.description || 'Brak opisu dla tego dzieła.'}
+            <p className="whitespace-pre-line text-sm leading-relaxed text-[#4A3525] sm:text-base">
+              {work.description ||
+                external?.description ||
+                (externalLoading
+                  ? 'Pobieranie opisu...'
+                  : work.external_source && external && !external.available
+                    ? 'Nie udało się teraz pobrać opisu ze źródła. Spróbuj później.'
+                    : 'Brak opisu dla tego dzieła.')}
             </p>
+            {work.external_source && (
+              <p className="mt-4 text-xs text-[#7D6149]">
+                Dane:{' '}
+                {external?.source_url ? (
+                  <a
+                    href={external.source_url}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="inline-flex items-center gap-1 font-semibold text-[#6B4423] hover:underline"
+                  >
+                    {EXTERNAL_SOURCE_NAMES[work.external_source]}
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                ) : (
+                  <span className="font-semibold">{EXTERNAL_SOURCE_NAMES[work.external_source]}</span>
+                )}
+              </p>
+            )}
           </CardContent>
         </Card>
 

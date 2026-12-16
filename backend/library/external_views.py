@@ -1,0 +1,162 @@
+"""Endpoints of the external catalogue ("Znajdź w internecie"). See EXTERNAL_SOURCES.md."""
+
+from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
+from rest_framework import serializers, status
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle, UserRateThrottle
+from rest_framework.views import APIView
+
+from . import external
+from .models import Work
+from .providers import PROVIDERS, SOURCE_BY_TYPE, ExternalWork, NotFound
+from .serializers import WorkSerializer
+
+MIN_QUERY = 3
+MAX_QUERY = 100
+
+
+
+class ExternalLiveThrottle(UserRateThrottle):
+    """Per user, or per address for guests: each uncached view asks the source."""
+
+    scope = "external_live"
+
+
+UNAVAILABLE_MESSAGE = "Źródło {name} jest teraz niedostępne. Spróbuj później albo dodaj dzieło ręcznie."
+
+
+class ExternalResultSerializer(serializers.Serializer):
+    source = serializers.CharField()
+    external_id = serializers.CharField()
+    media_type = serializers.CharField()
+    title = serializers.CharField()
+    original_title = serializers.CharField()
+    release_date = serializers.DateField(allow_null=True)
+    creators = serializers.ListField(child=serializers.CharField())
+    cover = serializers.CharField(source="cover_url")
+    source_url = serializers.CharField()
+    # The catalogue work, when somebody has already added this one.
+    work_id = serializers.IntegerField(allow_null=True)
+
+
+def result_data(results: list[ExternalWork]) -> list[dict]:
+    existing = dict(
+        Work.objects.filter(
+            external_source__in={r.source for r in results},
+            external_id__in=[r.external_id for r in results],
+        ).values_list("external_id", "id")
+    ) if results else {}
+    for result in results:
+        result.work_id = existing.get(result.external_id)
+    return ExternalResultSerializer(results, many=True).data
+
+
+class ExternalSearchView(APIView):
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "external_search"
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter("q", str, required=True, description=f"At least {MIN_QUERY} letters"),
+            OpenApiParameter("type", str, required=True, description="book, movie, series, music, game or comic"),
+        ],
+        responses=inline_serializer(
+            "ExternalSearch",
+            {"source": serializers.CharField(), "results": ExternalResultSerializer(many=True)},
+        ),
+    )
+    def get(self, request):
+        query = " ".join(request.query_params.get("q", "").split())
+        media_type = request.query_params.get("type", "")
+        if media_type not in SOURCE_BY_TYPE:
+            return Response({"type": ["Wybierz rodzaj dzieła."]}, status=status.HTTP_400_BAD_REQUEST)
+        if len(query) < MIN_QUERY:
+            return Response(
+                {"q": [f"Wpisz co najmniej {MIN_QUERY} znaki."]}, status=status.HTTP_400_BAD_REQUEST
+            )
+        query = query[:MAX_QUERY]
+        source = SOURCE_BY_TYPE[media_type]
+        try:
+            results = external.search(source, query, media_type)
+        except external.Unavailable:
+            return Response(
+                {"detail": UNAVAILABLE_MESSAGE.format(name=PROVIDERS[source].name)},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        return Response({"source": source, "results": result_data(results)})
+
+
+class ExternalImportView(APIView):
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "external_import"
+
+    @extend_schema(
+        request=inline_serializer(
+            "ExternalImport",
+            {
+                "source": serializers.ChoiceField(choices=Work.ExternalSource.choices),
+                "external_id": serializers.CharField(),
+                "media_type": serializers.CharField(required=False),
+            },
+        ),
+        responses={200: WorkSerializer, 201: WorkSerializer},
+    )
+    def post(self, request):
+        source = request.data.get("source")
+        external_id = request.data.get("external_id")
+        media_type = request.data.get("media_type") or ""
+        if source not in PROVIDERS:
+            return Response({"source": ["Nieznane źródło."]}, status=status.HTTP_400_BAD_REQUEST)
+        if not isinstance(external_id, str) or not isinstance(media_type, str):
+            return Response({"external_id": ["Nieprawidłowy identyfikator."]}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            work, created = external.import_work(source, external_id.strip(), media_type)
+        except NotFound:
+            return Response({"detail": "Nie znaleziono tego dzieła w źródle."}, status=status.HTTP_404_NOT_FOUND)
+        except external.Unavailable:
+            return Response(
+                {"detail": UNAVAILABLE_MESSAGE.format(name=PROVIDERS[source].name)},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        work = (
+            Work.objects.select_related("created_by", "music")
+            .prefetch_related("genres", "credits__person", "music__tracks")
+            .get(pk=work.pk)
+        )
+        data = WorkSerializer(work, context={"request": request}).data
+        return Response(data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
+
+
+class ExternalDetailsSerializer(serializers.Serializer):
+    source = serializers.CharField()
+    external_id = serializers.CharField()
+    # False when the source is off or did not answer: the page then shows the stored basics.
+    available = serializers.BooleanField()
+    description = serializers.CharField(allow_blank=True)
+    cover = serializers.CharField(allow_blank=True)
+    source_url = serializers.CharField(allow_blank=True)
+
+
+def live_details(work: Work, stored_cover: str) -> dict:
+    data = {
+        "source": work.external_source,
+        "external_id": work.external_id,
+        "available": False,
+        "description": "",
+        "cover": stored_cover,
+        "source_url": "",
+    }
+    try:
+        live = external.fetch(work.external_source, work.external_id)
+    except (NotFound, external.Unavailable):
+        return data
+    data.update(
+        available=True,
+        description=live.description,
+        cover=stored_cover if work.cover else (live.cover_url or stored_cover),
+        source_url=live.source_url,
+    )
+    return data

@@ -1,0 +1,111 @@
+"""TMDB: films and series. This product uses the TMDB API but is not endorsed or certified by TMDB."""
+
+import re
+
+from django.conf import settings
+
+from . import http
+from .base import (
+    MAX_CREATORS,
+    MAX_GENRES,
+    MAX_RESULTS,
+    ExternalWork,
+    Provider,
+    ProviderDisabled,
+    clean,
+    clean_text,
+    parse_date,
+    unique_names,
+)
+
+API = "https://api.themoviedb.org/3"
+LANGUAGE = "pl-PL"
+POSTER = "https://image.tmdb.org/t/p/w500{path}"
+POSTER_PATH = re.compile(r"^/[A-Za-z0-9_-]+\.(jpg|jpeg|png|webp)$")
+
+# TMDB ids are separate for films and series, so ours says which one: "movie:550", "tv:1399".
+KIND_BY_TYPE = {"movie": "movie", "series": "tv"}
+TYPE_BY_KIND = {kind: media_type for media_type, kind in KIND_BY_TYPE.items()}
+
+
+class TMDBProvider(Provider):
+    source = "tmdb"
+    name = "TMDB"
+    media_types = ("movie", "series")
+    id_pattern = re.compile(r"(movie|tv):[1-9][0-9]{0,9}")
+
+    @classmethod
+    def enabled(cls) -> bool:
+        return bool(settings.TMDB_API_KEY)
+
+    def _get(self, path: str, params: dict):
+        key = settings.TMDB_API_KEY
+        if not key:
+            raise ProviderDisabled("TMDB_API_KEY is not set")
+        headers = {}
+        params = dict(params)
+        # A v4 read access token is long; a v3 key is 32 characters and goes in the query.
+        if len(key) > 40:
+            headers["Authorization"] = f"Bearer {key}"
+        else:
+            params["api_key"] = key
+        return http.request_json(f"{API}{path}", params=params, headers=headers)
+
+    def search(self, query: str, media_type: str) -> list[ExternalWork]:
+        kind = KIND_BY_TYPE[media_type]
+        data = self._get(f"/search/{kind}", {"query": query, "language": LANGUAGE, "include_adult": "false"})
+        results = []
+        for item in (data.get("results") or [])[:MAX_RESULTS]:
+            work = self._parse(kind, item)
+            if work:
+                results.append(work)
+        return results
+
+    def fetch(self, external_id: str) -> ExternalWork:
+        kind, tmdb_id = external_id.split(":")
+        data = self._get(f"/{kind}/{tmdb_id}", {"language": LANGUAGE, "append_to_response": "credits"})
+        work = self._parse(kind, data, details=True)
+        if work is None:
+            raise http.ProviderError("TMDB sent a work without a title")
+        if not work.description:
+            # Many works have no Polish overview yet: the English one is better than nothing.
+            english = self._get(f"/{kind}/{tmdb_id}", {"language": "en-US"})
+            work.description = clean_text(english.get("overview"))
+        return work
+
+    def _parse(self, kind: str, item: dict, details: bool = False) -> ExternalWork | None:
+        if not isinstance(item, dict) or not isinstance(item.get("id"), int):
+            return None
+        is_movie = kind == "movie"
+        title = clean(item.get("title") if is_movie else item.get("name"))
+        if not title:
+            return None
+        original = clean(item.get("original_title") if is_movie else item.get("original_name"))
+        poster = item.get("poster_path")
+        work = ExternalWork(
+            source=self.source,
+            external_id=f"{kind}:{item['id']}",
+            media_type=TYPE_BY_KIND[kind],
+            title=title,
+            original_title="" if original == title else original,
+            release_date=parse_date(item.get("release_date") if is_movie else item.get("first_air_date")),
+            cover_url=POSTER.format(path=poster) if isinstance(poster, str) and POSTER_PATH.match(poster) else "",
+            source_url=f"https://www.themoviedb.org/{kind}/{item['id']}",
+            description=clean_text(item.get("overview")),
+        )
+        if details:
+            work.genres = unique_names(
+                (genre.get("name") for genre in item.get("genres") or [] if isinstance(genre, dict)), MAX_GENRES
+            )
+            work.creators = unique_names(self._creators(kind, item), MAX_CREATORS)
+        return work
+
+    def _creators(self, kind: str, item: dict):
+        if kind == "tv":
+            for person in item.get("created_by") or []:
+                if isinstance(person, dict):
+                    yield person.get("name")
+        crew = (item.get("credits") or {}).get("crew") or []
+        for person in crew:
+            if isinstance(person, dict) and person.get("job") == "Director":
+                yield person.get("name")
