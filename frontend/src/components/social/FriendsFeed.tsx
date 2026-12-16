@@ -6,6 +6,7 @@ import { WorkCover } from '@/components/media/WorkCover'
 import { MEDIA_TYPE_LABELS } from '@/components/media/mediaTypes'
 import { UserAvatar } from '@/components/profile/UserAvatar'
 import { describeApiError } from '@/utils/apiError'
+import { MouseLoader } from '@/components/layout/MouseLoader'
 
 // Short labels without a verb, so they need no grammatical gender.
 const ACTIVITY_LABELS: Record<Activity, { text: string; icon: typeof Plus }> = {
@@ -76,7 +77,7 @@ export const FriendsFeed = ({ onSelectMedia, onOpenProfile }: FriendsFeedProps) 
       {error && <div className="mb-3 rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error}</div>}
 
       {isLoading && items.length === 0 ? (
-        <p className="py-4 text-center text-sm text-[#7D6149]">Ładowanie...</p>
+        <div className="py-4 text-center text-sm"><MouseLoader size={32} /></div>
       ) : items.length === 0 && !error ? (
         <div className="flex flex-col items-center gap-1.5 py-4 text-center">
           <Users className="h-7 w-7 text-[#B59C80]" />
@@ -148,7 +149,7 @@ export const FriendsFeed = ({ onSelectMedia, onOpenProfile }: FriendsFeedProps) 
                 onClick={() => void load(nextPage)}
                 className="border-[#D5C5B2] bg-[#FAF6F0] text-xs font-semibold text-[#4A3525] hover:bg-[#E8DEC8]"
               >
-                {isLoading ? 'Ładowanie...' : 'Pokaż więcej'}
+                {isLoading ? <MouseLoader inline size={16} /> : 'Pokaż więcej'}
               </Button>
             </div>
           )}

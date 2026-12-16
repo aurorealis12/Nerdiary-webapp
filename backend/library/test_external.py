@@ -498,3 +498,196 @@ class MusicBrainzTests(ExternalTestCase):
         fake_http(self, [("release-group", {"id": MBID})])  # no title
         with self.assertRaises(NotFound):
             MusicBrainzProvider().fetch(MBID)
+
+
+@override_settings(TMDB_API_KEY=TMDB_KEY, IGDB_CLIENT_ID="client", IGDB_CLIENT_SECRET="secret")
+class SearchAllTests(ExternalTestCase):
+    """The header search: every source at once, a few results of each."""
+
+    def routes(self, igdb_answer):
+        movies = {"results": [
+            {"id": n, "title": f"Diuna {n}", "release_date": "2021-01-01"} for n in range(1, 6)
+        ]}
+        return [
+            ("/search/movie", movies),
+            ("/search/tv", {"results": [{"id": 7, "name": "Diuna: Proroctwo"}]}),
+            ("id.twitch.tv", {"access_token": "t", "expires_in": 5000000}),
+            ("api.igdb.com", igdb_answer),
+            ("openlibrary.org", OpenLibraryTests.SEARCH),
+            ("musicbrainz.org", {"release-groups": [MusicBrainzTests.GROUP]}),
+        ]
+
+    def test_all_sources_a_few_each(self):
+        fake = fake_http(self, self.routes([IGDB_GAME]))
+        response = self.search("Diuna", "all")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["source"], "all")
+        self.assertEqual(response.data["unavailable"], [])
+        by_type = {}
+        for result in response.data["results"]:
+            by_type.setdefault(result["media_type"], []).append(result["external_id"])
+        self.assertEqual(by_type["movie"], ["movie:1", "movie:2", "movie:3"])  # 3 of 5
+        self.assertEqual(by_type["series"], ["tv:7"])
+        self.assertEqual(by_type["game"], ["1942"])
+        self.assertEqual(by_type["book"], ["OL2852373W", "OL5W"])
+        self.assertEqual(by_type["music"], [MBID])
+        self.assertEqual(len([url for url in fake.urls() if "api.igdb.com" in url]), 1)
+
+    def test_a_source_that_is_down_is_skipped(self):
+        fake_http(self, self.routes(ProviderError("HTTP 500", status=500)))
+        response = self.search("Diuna", "all")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["unavailable"], ["igdb"])
+        self.assertNotIn("game", {r["media_type"] for r in response.data["results"]})
+
+    @override_settings(TMDB_API_KEY="", IGDB_CLIENT_ID="")
+    def test_sources_without_keys_are_listed(self):
+        routes = [r for r in self.routes([]) if "openlibrary" in r[0] or "musicbrainz" in r[0]]
+        fake_http(self, routes)
+        response = self.search("Diuna", "all")
+        self.assertEqual(response.data["unavailable"], ["igdb", "tmdb"])
+        self.assertEqual({r["media_type"] for r in response.data["results"]}, {"book", "music"})
+
+    def test_existing_works_are_matched_by_source_and_id(self):
+        work = Work.objects.create(title="OK Computer", media_type="music", external_source="musicbrainz", external_id=MBID)
+        Work.objects.create(title="Other", media_type="book", external_source="tmdb", external_id="OL5W")  # another source
+        fake_http(self, self.routes([]))
+        results = {r["external_id"]: r["work_id"] for r in self.search("Diuna", "all").data["results"]}
+        self.assertEqual(results[MBID], work.id)
+        self.assertIsNone(results["OL5W"])
+
+
+class GenreMatchingTests(SimpleTestCase):
+    def test_keys(self):
+        from .providers import genres
+
+        self.assertEqual(genres.key("Przygodowy"), "adventure")
+        self.assertEqual(genres.key("Kryminał"), "crime")
+        self.assertEqual(genres.key("Science  Fiction"), "science fiction")
+        self.assertEqual(genres.key("Sci-Fi"), "science fiction")
+        self.assertEqual(genres.keys_of_source_name("Sci-Fi & Fantasy"), {"sci-fi & fantasy", "science fiction", "fantasy"})
+        self.assertIn("adventure", genres.keys_of_source_name("Akcja i Przygoda"))
+        self.assertIn("rpg", genres.keys_of_source_name("Role-playing (RPG)"))
+
+    def test_wanted_keys_are_limited(self):
+        from .providers import genres
+
+        self.assertEqual(genres.wanted_keys(["Fantasy", "fantasy", "x" * 60, 5, "", "Akcja"]), ["fantasy", "action"])
+        self.assertEqual(len(genres.wanted_keys([f"g{i}" for i in range(20)])), 5)
+
+    def test_match_ids(self):
+        from .providers import genres
+
+        source = [(1, "Akcja"), (2, "Sci-Fi & Fantasy"), (3, "Dramat")]
+        self.assertEqual(genres.match_ids(source, ["fantasy", "action"]), [1, 2])
+        self.assertEqual(genres.match_ids(source, ["western"]), [])
+
+
+TMDB_GENRES = {"genres": [{"id": 14, "name": "Fantasy"}, {"id": 878, "name": "Sci-Fi"}, {"id": 12, "name": "Przygodowy"}]}
+
+
+@override_settings(TMDB_API_KEY=TMDB_KEY, IGDB_CLIENT_ID="client", IGDB_CLIENT_SECRET="secret")
+class PopularTests(ExternalTestCase):
+    def popular(self, types=(), genres=()):
+        return self.client.get(reverse("external-popular"), {"type": list(types), "genre": list(genres)})
+
+    def routes(self):
+        return [
+            ("/genre/", TMDB_GENRES),
+            ("/discover/movie", TMDB_SEARCH),
+            ("/discover/tv", {"results": [{"id": 7, "name": "Gra o tron"}]}),
+            ("id.twitch.tv", {"access_token": "t", "expires_in": 5000000}),
+            ("/v4/genres", [{"id": 12, "name": "Role-playing (RPG)"}, {"id": 31, "name": "Adventure"}]),
+            ("api.igdb.com/v4/games", [IGDB_GAME]),
+            ("/trending/daily.json", {"works": OpenLibraryTests.SEARCH["docs"]}),
+            ("/subjects/", {"works": [{"key": "/works/OL7W", "title": "Hobbit", "authors": [{"name": "J.R.R. Tolkien"}],
+                                       "cover_id": 14, "first_publish_year": 1937}]}),
+        ]
+
+    def test_without_anything_four_types_a_few_each(self):
+        fake_http(self, self.routes())
+        response = self.popular()
+        self.assertEqual(response.status_code, 200)
+        types = [r["media_type"] for r in response.data["results"]]
+        self.assertEqual(sorted(set(types)), ["book", "game", "movie", "series"])
+        self.assertLessEqual(types.count("movie"), 4)
+        self.assertEqual(response.data["unavailable"], [])
+
+    def test_one_type_with_a_genre(self):
+        fake = fake_http(self, self.routes())
+        response = self.popular(["movie"], ["Fantasy", "Przygodowy"])
+        self.assertEqual([r["external_id"] for r in response.data["results"]], ["movie:438631", "movie:3"])
+        discover = next(kw for url, kw in fake.calls if "/discover/movie" in url)
+        self.assertEqual(discover["params"]["with_genres"], "14|12")
+        self.assertEqual(discover["params"]["sort_by"], "popularity.desc")
+        self.assertEqual(discover["params"]["vote_count.gte"], 100)
+        self.popular(["movie"], ["Fantasy"])
+        self.assertEqual(len([u for u in fake.urls() if "/genre/" in u]), 2)  # pl and en, then from the cache
+
+    def test_series_leave_out_talk_shows(self):
+        fake = fake_http(self, self.routes())
+        self.popular(["series"])
+        discover = next(kw for url, kw in fake.calls if "/discover/tv" in url)
+        self.assertEqual(discover["params"]["without_genres"], "10763,10764,10766,10767")
+
+    def test_a_genre_the_source_does_not_know_gives_nothing(self):
+        fake = fake_http(self, self.routes())
+        self.assertEqual(self.popular(["movie"], ["Jazz"]).data["results"], [])
+        self.assertFalse(any("/discover/" in u for u in fake.urls()))
+
+    def test_games_by_genre(self):
+        fake = fake_http(self, self.routes())
+        results = self.popular(["game"], ["RPG"]).data["results"]
+        self.assertEqual([r["external_id"] for r in results], ["1942"])
+        body = next(kw["data"].decode() for url, kw in fake.calls if url.endswith("/v4/games"))
+        self.assertIn("where total_rating_count > 20 & genres = (12);", body)
+        self.assertIn("sort total_rating_count desc;", body)
+
+    def test_books_trending_or_by_subject(self):
+        fake = fake_http(self, self.routes())
+        self.assertEqual(self.popular(["book"]).data["results"][0]["external_id"], "OL2852373W")
+        result = self.popular(["book"], ["Sci-Fi"]).data["results"][0]
+        self.assertEqual((result["title"], result["creators"], result["release_date"]), ("Hobbit", ["J.R.R. Tolkien"], "1937-01-01"))
+        self.assertEqual(result["cover"], "https://covers.openlibrary.org/b/id/14-L.jpg")
+        self.assertIn("https://openlibrary.org/subjects/science_fiction.json", fake.urls())
+
+    def test_comics_and_music(self):
+        fake = fake_http(self, self.routes())
+        self.assertEqual(self.popular(["comic"]).data["results"][0]["media_type"], "comic")
+        self.assertIn("https://openlibrary.org/subjects/comics.json", fake.urls())
+        self.assertEqual(self.popular(["music"]).data["results"], [])  # MusicBrainz has no popularity
+
+    def test_source_down_is_listed(self):
+        routes = [r for r in self.routes() if "discover" not in r[0]] + [("/discover/", ProviderError("HTTP 500", status=500))]
+        fake_http(self, routes)
+        response = self.popular()
+        self.assertEqual(response.data["unavailable"], ["tmdb"])
+        self.assertNotIn("movie", {r["media_type"] for r in response.data["results"]})
+
+    def test_needs_login(self):
+        self.client.force_authenticate(None)
+        self.assertEqual(self.popular().status_code, 403)
+
+
+class MusicBrainzRetryTests(ExternalTestCase):
+    def test_busy_server_is_asked_once_more(self):
+        answers = iter([ProviderError("HTTP 503", status=503), {"release-groups": [MusicBrainzTests.GROUP]}])
+
+        def groups(url, kwargs):
+            answer = next(answers)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        fake = fake_http(self, [("release-group", groups)])
+        with mock.patch("library.providers.musicbrainz.time.sleep") as sleep:
+            results = MusicBrainzProvider().search("OK Computer", "music")
+        self.assertEqual([r.external_id for r in results], [MBID])
+        self.assertEqual(len(fake.calls), 2)
+        sleep.assert_called_once()
+
+    def test_still_busy_gives_up(self):
+        fake = fake_http(self, [("release-group", ProviderError("HTTP 503", status=503))])
+        with mock.patch("library.providers.musicbrainz.time.sleep"):
+            self.assertEqual(self.search("OK Computer", "music").status_code, 503)
+        self.assertEqual(len(fake.calls), 2)

@@ -182,6 +182,13 @@ attributions and the rate limits are in `EXTERNAL_SOURCES.md`.
   Returns `{source, results: [{source, external_id, media_type, title, original_title, release_date,
   creators, cover, source_url, work_id}]}`; `work_id` is set when the work is already in the catalogue.
   503 with a Polish `detail` when the source is turned off (no key) or does not answer.
+  `type=all` (the header search and "Przeglądaj") asks every source in parallel, at most 3 results per
+  media type, and adds `unavailable`: the sources that are off or did not answer (no 503 then).
+- `GET /api/external/popular/?type=&type=&genre=` (login, 30/min): the most popular works at the sources,
+  shown on "Przeglądaj" before anything is typed. `type` may repeat (movie, series, game, book, comic; none:
+  the first four, 4 results each); `genre` are our genre names (any of them, at most 5), matched with each
+  source's genres (Polish and English names). Music: no results (MusicBrainz has no popularity).
+  Returns `{results, unavailable}` with results shaped like the search.
 - `POST /api/external/import/` with `{source, external_id, media_type?}` (login, 20/min): gets or creates
   the catalogue work (201 created, 200 already there) and returns it like `GET /api/works/{id}/`.
   `media_type` only chooses between the types of the source (Open Library: `book` or `comic`).

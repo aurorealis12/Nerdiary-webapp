@@ -1,5 +1,5 @@
 import { useState, type SubmitEvent } from 'react'
-import { ExternalLink, Loader2, Search } from 'lucide-react'
+import { ExternalLink, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -14,6 +14,7 @@ import { worksApi, type MediaType, type Work } from '@/api/works'
 import { MEDIA_TYPE_LABELS } from '@/components/media/mediaTypes'
 import { MEDIA_TYPE_ORDER, selectClass } from '@/components/library/constants'
 import { WorkCover } from '@/components/media/WorkCover'
+import { MouseLoader } from '@/components/layout/MouseLoader'
 import { describeApiError } from '@/utils/apiError'
 
 interface ExternalSearchProps {
@@ -102,7 +103,7 @@ export const ExternalSearch = ({ initialQuery = '', onAdded }: ExternalSearchPro
                 placeholder="np. Diuna"
               />
               <Button type="submit" size="icon" aria-label="Szukaj" disabled={isSearching}>
-                {isSearching ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
+                {isSearching ? <MouseLoader inline label="" size={18} /> : <Search className="h-4 w-4" />}
               </Button>
             </div>
           </div>

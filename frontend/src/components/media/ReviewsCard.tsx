@@ -6,6 +6,7 @@ import { UserAvatar } from '@/components/profile/UserAvatar'
 import { Stars } from '@/components/library/Stars'
 import { worksApi, type Review, type ReviewOrdering } from '@/api/works'
 import { describeApiError } from '@/utils/apiError'
+import { MouseLoader } from '@/components/layout/MouseLoader'
 
 interface ReviewsCardProps {
   workId: number
@@ -119,7 +120,7 @@ export const ReviewsCard = ({
             {error && <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error}</div>}
 
             {isLoading ? (
-              <p className="text-sm text-[#7D6149]">Ładowanie opinii...</p>
+              <div className="py-2 text-center text-sm"><MouseLoader label="Ładowanie opinii..." size={32} /></div>
             ) : reviews.length === 0 ? (
               <div className="flex flex-col items-start gap-3 text-sm text-[#7D6149]">
                 <p>Nikt jeszcze nie napisał recenzji tego dzieła. Możesz być pierwsza lub pierwszy.</p>

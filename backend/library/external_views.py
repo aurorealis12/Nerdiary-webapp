@@ -10,6 +10,7 @@ from rest_framework.views import APIView
 from . import external
 from .models import Work
 from .providers import PROVIDERS, SOURCE_BY_TYPE, ExternalWork, NotFound
+from .providers import genres as genre_names
 from .serializers import WorkSerializer
 
 MIN_QUERY = 3
@@ -41,14 +42,15 @@ class ExternalResultSerializer(serializers.Serializer):
 
 
 def result_data(results: list[ExternalWork]) -> list[dict]:
-    existing = dict(
-        Work.objects.filter(
+    existing = {
+        (source, external_id): work_id
+        for source, external_id, work_id in Work.objects.filter(
             external_source__in={r.source for r in results},
             external_id__in=[r.external_id for r in results],
-        ).values_list("external_id", "id")
-    ) if results else {}
+        ).values_list("external_source", "external_id", "id")
+    } if results else {}
     for result in results:
-        result.work_id = existing.get(result.external_id)
+        result.work_id = existing.get((result.source, result.external_id))
     return ExternalResultSerializer(results, many=True).data
 
 
@@ -60,23 +62,33 @@ class ExternalSearchView(APIView):
     @extend_schema(
         parameters=[
             OpenApiParameter("q", str, required=True, description=f"At least {MIN_QUERY} letters"),
-            OpenApiParameter("type", str, required=True, description="book, movie, series, music, game or comic"),
+            OpenApiParameter(
+                "type", str, required=True,
+                description="book, movie, series, music, game, comic, or `all` (every source, a few results each)",
+            ),
         ],
         responses=inline_serializer(
             "ExternalSearch",
-            {"source": serializers.CharField(), "results": ExternalResultSerializer(many=True)},
+            {
+                "source": serializers.CharField(),
+                "results": ExternalResultSerializer(many=True),
+                "unavailable": serializers.ListField(child=serializers.CharField(), required=False),
+            },
         ),
     )
     def get(self, request):
         query = " ".join(request.query_params.get("q", "").split())
         media_type = request.query_params.get("type", "")
-        if media_type not in SOURCE_BY_TYPE:
+        if media_type not in SOURCE_BY_TYPE and media_type != "all":
             return Response({"type": ["Wybierz rodzaj dzieła."]}, status=status.HTTP_400_BAD_REQUEST)
         if len(query) < MIN_QUERY:
             return Response(
                 {"q": [f"Wpisz co najmniej {MIN_QUERY} znaki."]}, status=status.HTTP_400_BAD_REQUEST
             )
         query = query[:MAX_QUERY]
+        if media_type == "all":
+            results, unavailable = external.search_all(query)
+            return Response({"source": "all", "results": result_data(results), "unavailable": unavailable})
         source = SOURCE_BY_TYPE[media_type]
         try:
             results = external.search(source, query, media_type)
@@ -86,6 +98,33 @@ class ExternalSearchView(APIView):
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
         return Response({"source": source, "results": result_data(results)})
+
+
+class ExternalPopularView(APIView):
+    """The most popular works at the sources, for "Przeglądaj" before anything is typed."""
+
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "external_search"
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter("type", str, many=True, description="movie, series, game, book; empty: all four"),
+            OpenApiParameter("genre", str, many=True, description="Genre names (ours); any of them"),
+        ],
+        responses=inline_serializer(
+            "ExternalPopular",
+            {
+                "results": ExternalResultSerializer(many=True),
+                "unavailable": serializers.ListField(child=serializers.CharField()),
+            },
+        ),
+    )
+    def get(self, request):
+        media_types = [t for t in request.query_params.getlist("type") if t in SOURCE_BY_TYPE][:6]
+        genre_keys = genre_names.wanted_keys(request.query_params.getlist("genre"))
+        results, unavailable = external.popular_many(media_types, genre_keys)
+        return Response({"results": result_data(results), "unavailable": unavailable})
 
 
 class ExternalImportView(APIView):

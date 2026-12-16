@@ -5,6 +5,7 @@ What is saved and what is only fetched live is described in EXTERNAL_SOURCES.md.
 
 import hashlib
 import logging
+from concurrent.futures import ThreadPoolExecutor
 
 from django.conf import settings
 from django.core.cache import cache
@@ -55,6 +56,87 @@ def search(source: str, query: str, media_type: str) -> list[ExternalWork]:
         raise Unavailable() from error
     cache.set(key, [work.to_cache() for work in results], settings.EXTERNAL_SEARCH_CACHE_SECONDS)
     return results
+
+
+# The header search asks every source at once; a few results of each type are enough there.
+ALL_TYPES = ("movie", "series", "game", "book", "music")
+PER_TYPE = 3
+
+
+def search_all(query: str) -> tuple[list[ExternalWork], list[str]]:
+    """Searches every source in parallel. Returns (results, sources that were not available).
+
+    A source that is off or down is skipped, the others still answer. The calls do not touch the
+    database (only the cache), so they can run in threads.
+    """
+    from .providers import SOURCE_BY_TYPE
+
+    def one(media_type):
+        try:
+            return search(SOURCE_BY_TYPE[media_type], query, media_type)[:PER_TYPE], None
+        except Unavailable:
+            return [], SOURCE_BY_TYPE[media_type]
+
+    with ThreadPoolExecutor(max_workers=len(ALL_TYPES)) as pool:
+        answers = list(pool.map(one, ALL_TYPES))
+    results = [work for found, _ in answers for work in found]
+    unavailable = sorted({source for _, source in answers if source})
+    return results, unavailable
+
+
+# Sources that know what is popular (MusicBrainz does not). Without a chosen type: the first four.
+POPULAR_TYPES = ("movie", "series", "game", "book", "comic")
+DEFAULT_POPULAR_TYPES = ("movie", "series", "game", "book")
+POPULAR_PER_TYPE = 4
+
+
+def popular(media_type: str, genre_keys: list[str]) -> list[ExternalWork]:
+    """The most popular works of one type at its source (of the genres, when given).
+
+    Raises Unavailable when the source is off or down. An empty list when it has no popularity,
+    or cannot filter by any of the genres.
+    """
+    from .providers import SOURCE_BY_TYPE
+
+    source = SOURCE_BY_TYPE[media_type]
+    provider = _provider(source)
+    key = _key("popular", source, media_type, ",".join(genre_keys))
+    cached = cache.get(key)
+    if cached == UNAVAILABLE:
+        raise Unavailable()
+    if cached is not None:
+        return [ExternalWork.from_cache(item) for item in cached]
+    try:
+        results = provider.popular(media_type, genre_keys) or []
+    except ProviderDisabled as error:
+        raise Unavailable() from error
+    except ProviderError as error:
+        logger.warning("External popular failed (%s): %s", source, error)
+        cache.set(key, UNAVAILABLE, settings.EXTERNAL_FAILURE_CACHE_SECONDS)
+        raise Unavailable() from error
+    cache.set(key, [work.to_cache() for work in results], settings.EXTERNAL_SEARCH_CACHE_SECONDS)
+    return results
+
+
+def popular_many(media_types, genre_keys: list[str]) -> tuple[list[ExternalWork], list[str]]:
+    """Popular works of several types at once, a few of each, in parallel (no database in threads)."""
+    from .providers import SOURCE_BY_TYPE
+
+    types = [t for t in media_types if t in POPULAR_TYPES] if media_types else list(DEFAULT_POPULAR_TYPES)
+    if not types:
+        return [], []  # only music was chosen
+    limit = None if len(types) == 1 else POPULAR_PER_TYPE
+
+    def one(media_type):
+        try:
+            return popular(media_type, genre_keys)[:limit], None
+        except Unavailable:
+            return [], SOURCE_BY_TYPE[media_type]
+
+    with ThreadPoolExecutor(max_workers=len(types)) as pool:
+        answers = list(pool.map(one, types))
+    results = [work for found, _ in answers for work in found]
+    return results, sorted({source for _, source in answers if source})
 
 
 def fetch(source: str, external_id: str) -> ExternalWork:

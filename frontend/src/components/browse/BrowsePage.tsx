@@ -18,6 +18,8 @@ import { WorkCover } from '@/components/media/WorkCover'
 import { MEDIA_TYPE_LABELS } from '@/components/media/mediaTypes'
 import { MEDIA_TYPE_ORDER, selectClass } from '@/components/library/constants'
 import { describeApiError } from '@/utils/apiError'
+import { MouseLoader } from '@/components/layout/MouseLoader'
+import { ExternalResults } from '@/components/browse/ExternalResults'
 
 // The server is typo tolerant from 3 characters; shorter text would find too much.
 const MIN_SEARCH_LENGTH = 3
@@ -351,7 +353,7 @@ export const BrowsePage = ({ initialMediaType = null, onSelectMedia }: BrowsePag
 
           {isLoading && works.length === 0 ? (
             <div className="rounded-xl border border-[#D5C5B2] bg-[#F3ECE1] p-10 text-center text-sm text-[#7D6149]">
-              Ładowanie katalogu...
+              <MouseLoader label="Ładowanie katalogu..." />
             </div>
           ) : works.length === 0 ? (
             <div className="rounded-xl border border-dashed border-[#B8A48C] bg-[#F3ECE1] p-10 text-center text-sm text-[#7D6149]">
@@ -420,6 +422,18 @@ export const BrowsePage = ({ initialMediaType = null, onSelectMedia }: BrowsePag
                 <ChevronRight />
               </Button>
             </nav>
+          )}
+
+          {page === 1 && (
+            <ExternalResults
+              term={term}
+              mediaTypes={mediaTypes}
+              genreNames={genres.filter((genre) => genreIds.includes(genre.id)).map((genre) => genre.name)}
+              yearFrom={toYear(debouncedYearFrom)}
+              yearTo={toYear(debouncedYearTo)}
+              shownIds={works.map((work) => work.id)}
+              onSelectMedia={onSelectMedia}
+            />
           )}
         </section>
       </div>

@@ -16,6 +16,7 @@ import { CommunityPage } from '@/components/social/CommunityPage'
 import { DataSourcesPage } from '@/components/layout/DataSourcesPage'
 import type { MediaType } from '@/api/works'
 import type { LibraryStatus } from '@/api/library'
+import { MouseLoader } from '@/components/layout/MouseLoader'
 
 // The reset link from the email opens /reset-hasla?uid=...&token=...
 const getResetParams = () => {
@@ -121,7 +122,7 @@ const AppContent = () => {
             <ResetPasswordPage uid={resetParams.uid} token={resetParams.token} onDone={finishReset} />
           ) : isLoading ? (
             <div className="flex min-h-[50vh] items-center justify-center text-sm text-[#7D6149]">
-              Ładowanie sesji...
+              <MouseLoader label="Ładowanie sesji..." size={56} />
             </div>
           ) : sourcesOpen ? (
             <DataSourcesPage onBack={() => setSourcesOpen(false)} />

@@ -3,7 +3,9 @@
 import re
 
 from django.conf import settings
+from django.core.cache import cache
 
+from . import genres as genre_names
 from . import http
 from .base import (
     MAX_CREATORS,
@@ -26,6 +28,8 @@ POSTER_PATH = re.compile(r"^/[A-Za-z0-9_-]+\.(jpg|jpeg|png|webp)$")
 # TMDB ids are separate for films and series, so ours says which one: "movie:550", "tv:1399".
 KIND_BY_TYPE = {"movie": "movie", "series": "tv"}
 TYPE_BY_KIND = {kind: media_type for media_type, kind in KIND_BY_TYPE.items()}
+# TMDB TV genres: News, Reality, Soap, Talk.
+TV_GENRES_LEFT_OUT = (10763, 10764, 10766, 10767)
 
 
 class TMDBProvider(Provider):
@@ -72,6 +76,38 @@ class TMDBProvider(Provider):
             english = self._get(f"/{kind}/{tmdb_id}", {"language": "en-US"})
             work.description = clean_text(english.get("overview"))
         return work
+
+    def _genres(self, kind: str) -> list[tuple[int, str]]:
+        """TMDB's genre list (Polish and English names), kept for a day."""
+        cache_key = f"external:tmdb:genres:{kind}"
+        found = cache.get(cache_key)
+        if found is None:
+            found = []
+            for language in (LANGUAGE, "en-US"):
+                data = self._get(f"/genre/{kind}/list", {"language": language})
+                found += [
+                    (g["id"], clean(g["name"])) for g in data.get("genres") or []
+                    if isinstance(g, dict) and isinstance(g.get("id"), int) and isinstance(g.get("name"), str)
+                ]
+            cache.set(cache_key, found, settings.EXTERNAL_GENRE_CACHE_SECONDS)
+        return found
+
+    def popular(self, media_type: str, genres: list[str]) -> list[ExternalWork] | None:
+        kind = KIND_BY_TYPE[media_type]
+        # Enough votes, so the list is not daily soaps without a Polish title.
+        params = {
+            "language": LANGUAGE, "sort_by": "popularity.desc", "include_adult": "false", "vote_count.gte": 100,
+        }
+        if kind == "tv":
+            # Not talk shows, news, reality shows and soaps, which top the daily popularity.
+            params["without_genres"] = ",".join(str(g) for g in TV_GENRES_LEFT_OUT)
+        if genres:
+            ids = genre_names.match_ids(self._genres(kind), genres)
+            if not ids:
+                return None
+            params["with_genres"] = "|".join(str(i) for i in ids)  # any of them
+        data = self._get(f"/discover/{kind}", params)
+        return [w for w in (self._parse(kind, item) for item in (data.get("results") or [])[:MAX_RESULTS]) if w]
 
     def _parse(self, kind: str, item: dict, details: bool = False) -> ExternalWork | None:
         if not isinstance(item, dict) or not isinstance(item.get("id"), int):

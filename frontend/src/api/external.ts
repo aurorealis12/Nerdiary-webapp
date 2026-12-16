@@ -46,11 +46,21 @@ export interface ExternalDetails {
 }
 
 export const externalApi = {
-  // GET /external/search/?q=&type= (at least 3 characters)
-  search: (query: string, mediaType: MediaType) =>
-    apiClient<{ source: ExternalSource; results: ExternalResult[] }>(
+  // GET /external/search/?q=&type= (at least 3 characters). `all` asks every source for a few results;
+  // `unavailable` then lists the sources that are off or did not answer.
+  search: (query: string, mediaType: MediaType | "all") =>
+    apiClient<{ source: ExternalSource | "all"; results: ExternalResult[]; unavailable?: ExternalSource[] }>(
       `/external/search/?${new URLSearchParams({ q: query, type: mediaType })}`
     ),
+
+  // GET /external/popular/?type=&type=&genre=: the most popular works at the sources (no music);
+  // without a type: films, series, games and books, a few of each. Genres are our genre names.
+  popular: (mediaTypes: MediaType[], genres: string[]) => {
+    const query = new URLSearchParams();
+    mediaTypes.forEach((type) => query.append("type", type));
+    genres.forEach((genre) => query.append("genre", genre));
+    return apiClient<{ results: ExternalResult[]; unavailable: ExternalSource[] }>(`/external/popular/?${query}`);
+  },
 
   // POST /external/import/: gets or creates the catalogue work
   importWork: (result: Pick<ExternalResult, "source" | "external_id" | "media_type">) =>

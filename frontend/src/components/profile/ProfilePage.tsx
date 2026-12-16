@@ -12,6 +12,7 @@ import { MediaTypePie } from './MediaTypePie'
 import { UserLibrary } from './UserLibrary'
 import { UserAvatar } from './UserAvatar'
 import { FriendButton } from '@/components/social/FriendButton'
+import { MouseLoader } from '@/components/layout/MouseLoader'
 
 const STATUS_LABELS: Record<LibraryStatus, string> = {
   planned: 'Planowane',
@@ -86,7 +87,11 @@ export const ProfilePage = ({ username, onSelectMedia }: ProfilePageProps) => {
     return <p className="py-12 text-center text-sm text-[#7D6149]">{error}</p>
   }
   if (!profile) {
-    return <p className="py-12 text-center text-sm text-[#7D6149]">Ładowanie profilu...</p>
+    return (
+      <div className="py-12 text-center text-sm">
+        <MouseLoader label="Ładowanie profilu..." />
+      </div>
+    )
   }
 
   const isOwn = user?.username === profile.username

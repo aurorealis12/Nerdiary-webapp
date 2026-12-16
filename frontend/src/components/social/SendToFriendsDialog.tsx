@@ -9,6 +9,7 @@ import { libraryApi } from '@/api/library'
 import { socialApi, type PublicUser } from '@/api/social'
 import { UserAvatar } from '@/components/profile/UserAvatar'
 import { describeApiError } from '@/utils/apiError'
+import { MouseLoader } from '@/components/layout/MouseLoader'
 
 const MAX_MESSAGE = 500
 
@@ -162,7 +163,7 @@ export const SendToFriendsDialog = ({ workId, workTitle, onClose }: SendToFriend
 
                     <ul className="max-h-52 space-y-1 overflow-y-auto">
                       {isLoading && friends.length === 0 ? (
-                        <li className="p-3 text-center text-xs text-[#7D6149]">Ładowanie znajomych...</li>
+                        <li className="p-3 text-center text-xs"><MouseLoader label="Ładowanie znajomych..." size={28} /></li>
                       ) : friends.length === 0 ? (
                         <li className="p-3 text-center text-xs text-[#7D6149]">Nikt nie pasuje do wyszukiwania.</li>
                       ) : (

@@ -21,6 +21,7 @@ import {
   selectClass,
 } from './constants'
 import { useLibraryMeta } from './useLibraryMeta'
+import { MouseLoader } from '@/components/layout/MouseLoader'
 
 type SortKey = 'added' | 'title' | 'rating'
 
@@ -140,7 +141,7 @@ export const LibraryPage = ({ onSelectMedia, initialStatus = null }: LibraryPage
   if (isLoading) {
     return (
       <div className="rounded-xl border border-[#D5C5B2] bg-[#F3ECE1] p-10 text-center text-sm text-[#7D6149]">
-        Ładowanie biblioteki...
+        <MouseLoader label="Ładowanie biblioteki..." />
       </div>
     )
   }

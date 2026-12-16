@@ -7,6 +7,7 @@ import { WorkCover } from '@/components/media/WorkCover'
 import { MEDIA_TYPE_LABELS } from '@/components/media/mediaTypes'
 import { FriendsFeed } from '@/components/social/FriendsFeed'
 import { worksLabel } from '@/utils/text'
+import { MouseLoader } from '@/components/layout/MouseLoader'
 
 interface UserHomeProps {
   onSelectMedia?: (id: number) => void
@@ -99,7 +100,7 @@ export const UserHome = ({ onSelectMedia, onOpenProfile, onOpenLibrary }: UserHo
           </div>
 
           {isLoading ? (
-            <p className="py-6 text-center text-sm text-[#7D6149]">Ładowanie aktywności...</p>
+            <div className="py-6 text-center text-sm"><MouseLoader label="Ładowanie aktywności..." /></div>
           ) : recentActivities.length === 0 ? (
             <p className="py-6 text-center text-sm text-[#7D6149]">
               Twoja biblioteka jest jeszcze pusta. Wybierz dzieło z rekomendacji poniżej, aby je dodać!
