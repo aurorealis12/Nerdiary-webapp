@@ -118,6 +118,13 @@ export interface Genre {
   name: string;
 }
 
+// One genre in the "Przeglądaj" filter: every catalogue genre of that name ("Adventure", "Przygodowy").
+export interface BrowseGenre {
+  key: string;
+  name: string;
+  ids: number[]; // empty: offered for the sources, not in our catalogue yet
+}
+
 // The browse page: every filter is optional. `search` is typo tolerant from 3 characters.
 export type WorkOrdering = "title" | "new" | "popular";
 
@@ -254,6 +261,13 @@ export const worksApi = {
       `/franchises/?search=${encodeURIComponent(search)}`
     );
     return data.results ?? [];
+  },
+
+  // GET /genres/browse/?type=: the genres for the chosen media types (none: all)
+  getBrowseGenres: (mediaTypes: MediaType[]): Promise<BrowseGenre[]> => {
+    const query = new URLSearchParams();
+    mediaTypes.forEach((type) => query.append("type", type));
+    return apiClient<BrowseGenre[]>(`/genres/browse/?${query}`);
   },
 
   // GET /genres/ (not paginated)

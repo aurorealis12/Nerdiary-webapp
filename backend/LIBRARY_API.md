@@ -9,6 +9,7 @@ Log in as described in `AUTH_API.md`. Interactive docs: `/api/docs/`. Friends ar
 | POST | `/api/works/` | logged in | Add your own work, see "Your own works" |
 | PATCH, PUT, DELETE | `/api/works/{id}/` | author | Catalogue works are managed in Django admin |
 | GET | `/api/genres/` | everyone | All genres (not paginated) |
+| GET | `/api/genres/browse/?type=` | everyone | Genres for the "Przeglądaj" filter: the ones the chosen types' sources know (Polish names, `providers/genres.py`) and those of catalogue works of those types; one entry per genre `{key, name, ids}` with every catalogue id of that name ("Adventure" + "Przygodowy") |
 | GET | `/api/franchises/` | everyone | Universes (`id`, `name`). Filter: `search` (name, accents ignored) |
 | GET | `/api/franchises/{id}/` | everyone | The whole tree, see "Franchises" |
 | GET | `/api/works/{id}/universe/` | everyone | The universes and series of one work, see "Franchises" |

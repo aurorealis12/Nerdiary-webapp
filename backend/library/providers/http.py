@@ -48,6 +48,12 @@ def _wait_for_turn(host: str, min_interval: float) -> None:
         _last_request[host] = time.monotonic()
 
 
+# A busy or briefly unreachable source is asked once more after a short pause; never more, so a
+# page waits a few seconds at most. 429: too many requests, 502-504: the server is busy or restarting.
+RETRY_STATUSES = frozenset({429, 502, 503, 504})
+RETRY_PAUSE = 1.0
+
+
 def user_agent() -> str:
     return f"Nerdiary/1.0 ( {settings.EXTERNAL_CONTACT} )"
 
@@ -73,17 +79,23 @@ def request_json(
     for name, value in (headers or {}).items():
         request.add_header(name, value)
 
-    _wait_for_turn(parsed.hostname, min_interval)
     limit = settings.EXTERNAL_MAX_RESPONSE_BYTES
-    try:
-        with _opener.open(request, timeout=settings.EXTERNAL_HTTP_TIMEOUT) as response:
-            body = response.read(limit + 1)
-    except urllib.error.HTTPError as error:
-        if error.code == 404:
-            raise NotFound() from error
-        raise ProviderError(f"HTTP {error.code} from {parsed.hostname}", status=error.code) from error
-    except (urllib.error.URLError, TimeoutError, OSError) as error:
-        raise ProviderError(f"No answer from {parsed.hostname}") from error
+    for attempt in range(2):
+        _wait_for_turn(parsed.hostname, min_interval)
+        try:
+            with _opener.open(request, timeout=settings.EXTERNAL_HTTP_TIMEOUT) as response:
+                body = response.read(limit + 1)
+            break
+        except urllib.error.HTTPError as error:
+            if error.code == 404:
+                raise NotFound() from error
+            failure = ProviderError(f"HTTP {error.code} from {parsed.hostname}", status=error.code)
+            if error.code not in RETRY_STATUSES or attempt:
+                raise failure from error
+        except (urllib.error.URLError, TimeoutError, OSError) as error:
+            if attempt:
+                raise ProviderError(f"No answer from {parsed.hostname}") from error
+        time.sleep(RETRY_PAUSE)
 
     if len(body) > limit:
         raise ProviderError(f"Response from {parsed.hostname} is too large")

@@ -24,6 +24,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from . import social
+from .providers import genres as genre_names
 from .external_views import ExternalDetailsSerializer, ExternalLiveThrottle, live_details
 from .models import (
     Collection,
@@ -390,6 +391,54 @@ class GenreListView(generics.ListAPIView):
     queryset = Genre.objects.order_by("name")
     serializer_class = GenreSerializer
     permission_classes = [AllowAny]
+
+
+class BrowseGenreSerializer(serializers.Serializer):
+    key = serializers.CharField()
+    name = serializers.CharField()
+    ids = serializers.ListField(child=serializers.IntegerField())
+
+
+class GenreBrowseView(APIView):
+    """The genres for the "Przeglądaj" filter, for the chosen media types.
+
+    The genres each type's source knows (in Polish) and the genres of our catalogue works of those
+    types. Names of one genre ("Adventure", "Przygodowy") are one entry, with every catalogue id.
+    """
+
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        parameters=[OpenApiParameter("type", str, many=True, description="Media types; none: all")],
+        responses=BrowseGenreSerializer(many=True),
+    )
+    def get(self, request):
+        known = set(Work.MediaType.values)
+        types = [t for t in request.query_params.getlist("type") if t in known] or list(known)
+        entries = {}  # key -> {"name", "ids"}
+
+        def add(name, genre_id=None, offered=False):
+            key = genre_names.key(name)
+            entry = entries.setdefault(key, {"key": key, "name": name, "ids": [], "offered": offered})
+            if offered and not entry["offered"]:
+                entry.update(name=name, offered=True)  # our Polish name wins
+            if genre_id is not None and genre_id not in entry["ids"]:
+                entry["ids"].append(genre_id)
+
+        for media_type in types:
+            for name in genre_names.BROWSE_GENRES.get(media_type, []):
+                add(name, offered=True)
+        used = Genre.objects.filter(works__media_type__in=types, works__created_by__isnull=True).distinct()
+        for genre in used.order_by("name"):
+            add(genre.name, genre.id)
+        # Genres used elsewhere still filter the catalogue when their name matches an offered one.
+        offered_keys = {key for key, entry in entries.items() if entry["offered"]}
+        for genre in Genre.objects.exclude(id__in=used.values("id")):
+            if genre_names.key(genre.name) in offered_keys:
+                add(genre.name, genre.id)
+
+        result = sorted(entries.values(), key=lambda entry: genre_names.normalize(entry["name"]))
+        return Response(BrowseGenreSerializer(result, many=True).data)
 
 
 @extend_schema_view(list=extend_schema(parameters=ENTRY_FILTERS))
