@@ -35,6 +35,11 @@ Search results use `EXTERNAL_SEARCH_CACHE_SECONDS` (also short). Both can be cha
   server) is asked once more after a second.
 - IGDB search: with fewer than 5 results the titles in other languages are searched too
   (`alternative_names`, e.g. the Polish "Wiedźmin 3: Dziki Gon").
+- Series and universes (`GET /api/works/{id}/series/`, `GET /api/external/universe/`): TMDB
+  `belongs_to_collection`, `/collection/{id}` and `/search/collection`; IGDB `collections` and
+  `franchises` of a game, games with no `parent_game` or `version_parent`; Open Library
+  `search.json` fields `series_key`, `series_name`, `series_position`. Nothing is stored; the
+  answers are cached like searches.
 - "Other works of" (`GET /api/works/{id}/by-creator/`): TMDB person search and combined credits
   (Director, Creator), IGDB company `developed`, Open Library `search.json?author=` (same author name only),
   MusicBrainz release groups of the artist. Cached like searches.

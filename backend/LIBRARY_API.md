@@ -140,6 +140,19 @@ series of this work that are not a part of any franchise. Both are empty for a w
 A review is the `review` text of a library entry, so it is written with `PATCH /api/library/{id}/`
 (or when adding the work). Everyone who is logged in can read it.
 
+- `GET /api/works/{id}/series/` (logged in, `external_live` throttle): the series of an imported work at
+  its source, in order: `{name, source, results, unavailable}`. TMDB film collections ("Diuna – Kolekcja"
+  without the word "Kolekcja"), IGDB game series (main games only, no DLCs, editions or ports),
+  Open Library book series (`series_key`, by the number in the series, without box sets).
+  `name` is null for own works, other sources and series of one work. The work page shows it when the
+  work is in no series set up here.
+- `GET /api/external/universe/?q=` (logged in, 3+ letters, `external_search` throttle): a universe of
+  that name in the sources: `{found, name, groups: [{media_type, name, results}], unavailable}`.
+  `found` only when TMDB has a film series or IGDB a game franchise of that name (IGDB: a game whose
+  title contains the name, or whose title in another language starts with it, e.g. "Wiedźmin 3");
+  the groups then add series (TMDB) and books: an Open Library book series of that name, or of the
+  film or game series' name ("Wiedźmin" -> "The Witcher"), else books whose title has the name. The header search
+  suggests it, unless a universe of the same name is set up here.
 - `GET /api/works/{id}/by-creator/` (everyone; external part logged in): other works of the work's
   first main creator (author, director, artist, developer): `{creator, works, external, unavailable}`.
   `works` are catalogue works (and your own) newest first, at most 12; `external` comes from the source of

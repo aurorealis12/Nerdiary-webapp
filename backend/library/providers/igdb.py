@@ -129,6 +129,55 @@ class IGDBProvider(Provider):
             raise NotFound()
         return work
 
+    def series(self, external_id: str) -> tuple[str, list[ExternalWork]] | None:
+        # A work's own series ("collection") is closer than its franchise, which may hold every spin-off.
+        return self._group_of(external_id, ("collections", "franchises"), "first_release_date asc")
+
+    def collection(self, query: str) -> tuple[str, list[ExternalWork]] | None:
+        """The franchise of the game that matches the name best, its best known games first."""
+        text = apicalypse_text(query)
+        if not text:
+            return None
+        wanted = genre_names.normalize(text)
+        items = self._query(f'search "{text}"; fields name; limit {MAX_RESULTS};')
+        game_id = next(
+            (g["id"] for g in items if isinstance(g, dict) and isinstance(g.get("id"), int)
+             and wanted in genre_names.normalize(str(g.get("name") or ""))),
+            None,
+        )
+        if game_id is None:
+            # A title in another language: "Wiedźmin 3: Dziki Gon" is "The Witcher 3". It must start with
+            # the name as a whole word, so "LEGO Gwiezdne Wojny" does not make LEGO the universe.
+            names = self._query(
+                f'fields game,name; where name ~ "{text}"*; limit {MAX_RESULTS};', url=ALTERNATIVE_NAMES_API
+            )
+            starts = re.compile(rf"^{re.escape(wanted)}(\W|$)")
+            game_id = next(
+                (n["game"] for n in names if isinstance(n, dict) and isinstance(n.get("game"), int)
+                 and starts.match(genre_names.normalize(str(n.get("name") or "")))),
+                None,
+            )
+        if game_id is None:
+            return None
+        return self._group_of(str(game_id), ("franchises", "collections"), "total_rating_count desc")
+
+    def _group_of(self, game_id: str, fields: tuple[str, ...], order: str) -> tuple[str, list[ExternalWork]] | None:
+        items = self._query(f"fields collections.name,franchises.name; where id = {int(game_id)}; limit 1;")
+        game = items[0] if items and isinstance(items[0], dict) else {}
+        for field in fields:
+            group = next((g for g in game.get(field) or [] if isinstance(g, dict) and isinstance(g.get("id"), int)), None)
+            if not group or not isinstance(group.get("name"), str):
+                continue
+            # Main games only: no DLCs, expansions, editions, ports or mods (they have a parent).
+            games = self._query(
+                f"fields {FIELDS}; where {field} = ({group['id']}) & parent_game = null & version_parent = null; "
+                f"sort {order}; limit 30;"
+            )
+            works = [work for work in (self._parse(item) for item in games) if work]
+            if works:
+                return clean(group["name"]), works
+        return None
+
     def by_creator(self, name: str, media_type: str) -> list[ExternalWork]:
         text = apicalypse_text(name)
         if not text:

@@ -35,6 +35,28 @@ export interface ExternalResult {
   work_id: number | null; // set when the work is already in the catalogue
 }
 
+// A universe found by name ("Wiedźmin"): the series of TMDB and IGDB and works of other kinds by that name.
+export interface ExternalUniverseGroup {
+  media_type: MediaType;
+  name: string; // the series name at the source, empty for works found by the name only
+  results: ExternalResult[];
+}
+
+export interface ExternalUniverse {
+  found: boolean; // false: no series of that name, nothing worth calling a universe
+  name: string;
+  groups: ExternalUniverseGroup[];
+  unavailable: ExternalSource[];
+}
+
+// The series of an imported work at its source.
+export interface WorkSeries {
+  name: string | null;
+  source: ExternalSource | null;
+  results: ExternalResult[];
+  unavailable: boolean;
+}
+
 // Fetched live from the source when a work page is opened; never stored.
 export interface ExternalDetails {
   source: ExternalSource;
@@ -61,6 +83,13 @@ export const externalApi = {
     genres.forEach((genre) => query.append("genre", genre));
     return apiClient<{ results: ExternalResult[]; unavailable: ExternalSource[] }>(`/external/popular/?${query}`);
   },
+
+  // GET /external/universe/?q=: a universe of that name in the sources
+  universe: (query: string) =>
+    apiClient<ExternalUniverse>(`/external/universe/?q=${encodeURIComponent(query)}`),
+
+  // GET /works/{id}/series/: the series of an imported work at its source (logged in)
+  getSeries: (workId: number) => apiClient<WorkSeries>(`/works/${workId}/series/`),
 
   // POST /external/import/: gets or creates the catalogue work
   importWork: (result: Pick<ExternalResult, "source" | "external_id" | "media_type">) =>

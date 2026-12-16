@@ -6,7 +6,13 @@ import { useAuth } from '@/contexts/AuthContext'
 import { WorkCover } from '@/components/media/WorkCover'
 import { MEDIA_TYPE_LABELS } from '@/components/media/mediaTypes'
 import { WorkFormDialog } from '@/components/works/WorkFormDialog'
-import { EXTERNAL_SOURCE_NAMES, MIN_EXTERNAL_QUERY, externalApi, type ExternalResult } from '@/api/external'
+import {
+  EXTERNAL_SOURCE_NAMES,
+  MIN_EXTERNAL_QUERY,
+  externalApi,
+  type ExternalResult,
+  type ExternalUniverse,
+} from '@/api/external'
 import { describeApiError } from '@/utils/apiError'
 import { MouseLoader } from '@/components/layout/MouseLoader'
 
@@ -28,9 +34,12 @@ interface FranchiseResult {
 interface SearchBoxProps {
   onSelectMedia: (id: number) => void
   onSelectFranchise: (id: number) => void
+  onOpenUniverse: (name: string) => void
 }
 
-export const SearchBox = ({ onSelectMedia, onSelectFranchise }: SearchBoxProps) => {
+const UNIVERSE_GROUP_LABELS: Record<string, string> = { movie: 'filmy', series: 'seriale', game: 'gry', book: 'książki' }
+
+export const SearchBox = ({ onSelectMedia, onSelectFranchise, onOpenUniverse }: SearchBoxProps) => {
   const { user } = useAuth()
   const container = useRef<HTMLDivElement>(null)
   const [query, setQuery] = useState('')
@@ -42,6 +51,8 @@ export const SearchBox = ({ onSelectMedia, onSelectFranchise }: SearchBoxProps) 
   const [creating, setCreating] = useState(false)
   // Results from TMDB, IGDB, Open Library and MusicBrainz (logged-in users only).
   const [external, setExternal] = useState<ExternalResult[]>([])
+  // A universe of that name in the sources ("Wiedźmin"), suggested above the works.
+  const [universe, setUniverse] = useState<ExternalUniverse | null>(null)
   const [externalLoading, setExternalLoading] = useState(false)
   const [externalError, setExternalError] = useState<string | null>(null)
   const [importing, setImporting] = useState<string | null>(null)
@@ -91,6 +102,11 @@ export const SearchBox = ({ onSelectMedia, onSelectFranchise }: SearchBoxProps) 
     let cancelled = false
     const timer = window.setTimeout(() => {
       setExternalLoading(true)
+      setUniverse(null)
+      externalApi
+        .universe(term)
+        .then((data) => !cancelled && setUniverse(data.found ? data : null))
+        .catch(() => !cancelled && setUniverse(null))
       externalApi
         .search(term, 'all')
         .then((data) => {
@@ -128,8 +144,22 @@ export const SearchBox = ({ onSelectMedia, onSelectFranchise }: SearchBoxProps) 
     setResults([])
     setFranchises([])
     setExternal([])
+    setUniverse(null)
     onSelectMedia(id)
   }
+
+  const openUniverse = () => {
+    setOpen(false)
+    setQuery('')
+    setUniverse(null)
+    onOpenUniverse(term)
+  }
+
+  // A universe set up here with the same name is enough; the internet one is not suggested then.
+  const suggestedUniverse =
+    externalActive && universe && !franchises.some((f) => f.name.toLowerCase() === universe.name.toLowerCase())
+      ? universe
+      : null
 
   // A work from the internet is added to the catalogue (or found there) and opened.
   const chooseExternal = async (result: ExternalResult) => {
@@ -210,6 +240,28 @@ export const SearchBox = ({ onSelectMedia, onSelectFranchise }: SearchBoxProps) 
                   </button>
                 </li>
               ))}
+              {suggestedUniverse && (
+                <li>
+                  <button
+                    type="button"
+                    onClick={openUniverse}
+                    className="flex w-full cursor-pointer items-center gap-3 px-3 py-2 text-left hover:bg-[#F3ECE1]"
+                  >
+                    <span className="flex h-12 w-8 shrink-0 items-center justify-center rounded border border-dashed border-[#B8A48C] bg-[#E8DEC8] text-[#6B4423]">
+                      <Globe className="h-4 w-4" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-bold text-[#3B2A1E]">{suggestedUniverse.name}</span>
+                      <span className="block truncate text-xs text-[#7D6149]">
+                        Uniwersum z internetu ·{' '}
+                        {suggestedUniverse.groups
+                          .map((group) => `${UNIVERSE_GROUP_LABELS[group.media_type] ?? group.media_type} ${group.results.length}`)
+                          .join(' · ')}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              )}
               {results.map(({ work, own }) => {
                 const details = [workCreators(work).join(', '), releaseYear(work)].filter(Boolean).join(' · ')
                 return (
