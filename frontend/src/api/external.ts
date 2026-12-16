@@ -1,0 +1,68 @@
+import { apiClient } from "./client";
+import type { MediaType, Work } from "./works";
+
+export type ExternalSource = "tmdb" | "igdb" | "openlibrary" | "musicbrainz";
+
+export const EXTERNAL_SOURCE_NAMES: Record<ExternalSource, string> = {
+  tmdb: "TMDB",
+  igdb: "IGDB",
+  openlibrary: "Open Library",
+  musicbrainz: "MusicBrainz",
+};
+
+// The source searched for each type (the backend decides the same way).
+export const SOURCE_BY_TYPE: Record<MediaType, ExternalSource> = {
+  movie: "tmdb",
+  series: "tmdb",
+  game: "igdb",
+  book: "openlibrary",
+  comic: "openlibrary",
+  music: "musicbrainz",
+};
+
+export const MIN_EXTERNAL_QUERY = 3;
+
+export interface ExternalResult {
+  source: ExternalSource;
+  external_id: string;
+  media_type: MediaType;
+  title: string;
+  original_title: string;
+  release_date: string | null;
+  creators: string[];
+  cover: string; // a link to the source's image, may be empty or missing there
+  source_url: string;
+  work_id: number | null; // set when the work is already in the catalogue
+}
+
+// Fetched live from the source when a work page is opened; never stored.
+export interface ExternalDetails {
+  source: ExternalSource;
+  external_id: string;
+  available: boolean; // false when the source is off or did not answer
+  description: string;
+  cover: string;
+  source_url: string;
+}
+
+export const externalApi = {
+  // GET /external/search/?q=&type= (at least 3 characters)
+  search: (query: string, mediaType: MediaType) =>
+    apiClient<{ source: ExternalSource; results: ExternalResult[] }>(
+      `/external/search/?${new URLSearchParams({ q: query, type: mediaType })}`
+    ),
+
+  // POST /external/import/: gets or creates the catalogue work
+  importWork: (result: Pick<ExternalResult, "source" | "external_id" | "media_type">) =>
+    apiClient<Work>("/external/import/", {
+      method: "POST",
+      body: JSON.stringify({
+        source: result.source,
+        external_id: result.external_id,
+        media_type: result.media_type,
+      }),
+    }),
+
+  // GET /works/{id}/external/
+  getDetails: (workId: number) => apiClient<ExternalDetails>(`/works/${workId}/external/`),
+};

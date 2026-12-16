@@ -156,7 +156,7 @@ export const LibraryPage = ({ onSelectMedia, initialStatus = null }: LibraryPage
             className="gap-1.5 bg-[#6B4423] text-xs font-semibold text-[#FAF6F0] hover:bg-[#54341A]"
           >
             <Plus />
-            Dodaj własne dzieło
+            Dodaj dzieło
           </Button>
           <Button
             variant="outline"

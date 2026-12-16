@@ -198,6 +198,9 @@ REST_FRAMEWORK = {
         'register': '20/hour',
         'password_reset': '5/hour',
         'password_reset_confirm': '20/hour',
+        'external_search': '30/min',
+        'external_import': '20/min',
+        'external_live': '60/min',
     },
 }
 
@@ -207,3 +210,18 @@ SPECTACULAR_SETTINGS = {
     'VERSION': '1.0.0',
     'SERVE_INCLUDE_SCHEMA': False,
 }
+
+
+# External catalogue (see EXTERNAL_SOURCES.md). A missing key turns that provider off.
+TMDB_API_KEY = config('TMDB_API_KEY', default='')
+IGDB_CLIENT_ID = config('IGDB_CLIENT_ID', default='')
+IGDB_CLIENT_SECRET = config('IGDB_CLIENT_SECRET', default='')
+# Sent in the User-Agent to Open Library and MusicBrainz, as their terms ask.
+EXTERNAL_CONTACT = config('EXTERNAL_CONTACT', default='https://github.com/aurorealis12/Nerdiary-webapp')
+# Descriptions and cover links are fetched live and kept only this long (Maria's decision: minutes).
+EXTERNAL_LIVE_CACHE_SECONDS = config('EXTERNAL_LIVE_CACHE_SECONDS', default=300, cast=int)
+EXTERNAL_SEARCH_CACHE_SECONDS = config('EXTERNAL_SEARCH_CACHE_SECONDS', default=300, cast=int)
+# How long a failed provider is left alone before it is asked again.
+EXTERNAL_FAILURE_CACHE_SECONDS = config('EXTERNAL_FAILURE_CACHE_SECONDS', default=60, cast=int)
+EXTERNAL_HTTP_TIMEOUT = config('EXTERNAL_HTTP_TIMEOUT', default=5, cast=int)
+EXTERNAL_MAX_RESPONSE_BYTES = 2 * 1024 * 1024

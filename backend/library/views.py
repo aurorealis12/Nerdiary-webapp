@@ -24,6 +24,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from . import social
+from .external_views import ExternalDetailsSerializer, ExternalLiveThrottle, live_details
 from .models import (
     Collection,
     CollectionEntry,
@@ -333,6 +334,19 @@ class WorkViewSet(viewsets.ModelViewSet):
             "franchises": FranchiseSerializer(franchises, many=True, context=context).data,
             "collections": CollectionSerializer(alone, many=True, context=context).data,
         })
+
+    @extend_schema(responses=ExternalDetailsSerializer)
+    @action(
+        detail=True, url_path="external", url_name="external", permission_classes=[AllowAny],
+        throttle_classes=[ExternalLiveThrottle],
+    )
+    def external(self, request, pk=None):
+        """The description and cover of an imported work, fetched live from its source (short cache)."""
+        work = self.get_object()
+        if not work.external_source:
+            raise NotFound("To dzieło nie pochodzi z zewnętrznego źródła.")
+        stored_cover = request.build_absolute_uri(work.cover.url) if work.cover else work.cover_url
+        return Response(live_details(work, stored_cover))
 
     @extend_schema(responses=FriendEntrySerializer(many=True))
     @action(detail=True, url_path="friends", url_name="friends", permission_classes=[IsAuthenticated])

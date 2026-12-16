@@ -37,8 +37,13 @@
 
 ## Data and licences
 
-- MusicBrainz core data (titles, artists, dates, labels, tracks) is CC0. The command imports only this
+- MusicBrainz core data (titles, artists, dates, labels, tracks) is CC0. The command imports this
   and the curated `genres`.
-- It does **not** import user `tags` and `annotation` (CC BY-NC-SA, a non-commercial licence).
+- Which genres a release has (genre associations) is MusicBrainz **supplementary data, CC BY-NC-SA 3.0**,
+  like tags and annotations. Maria decided to keep the genres: the app stays non-commercial and credits
+  MusicBrainz (the "Źródła danych" page). See `EXTERNAL_SOURCES.md`.
+- It does **not** import free user `tags` and `annotation`.
+- Imported albums get `external_source = musicbrainz` and the release group id, the same as an album
+  added with "Znajdź w internecie", so the same album is never added twice.
 - Covers belong to their rights holders and stay at the Cover Art Archive, we only link to them.
-- TODO (a decision for the team): a line in the README or the footer: "Music data: MusicBrainz, covers: Cover Art Archive".
+- The attribution is on the "Źródła danych" page of the frontend.

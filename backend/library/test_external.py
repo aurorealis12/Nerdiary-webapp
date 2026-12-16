@@ -1,0 +1,500 @@
+"""Tests of the external catalogue. No test opens a network connection: `request_json` is mocked,
+and the HTTP helper itself is tested with a mocked opener."""
+
+import io
+import urllib.error
+from datetime import date
+from unittest import mock
+
+from django.contrib.auth import get_user_model
+from django.core.cache import cache
+from django.test import SimpleTestCase, override_settings
+from django.urls import reverse
+from rest_framework.test import APITestCase
+
+from .models import Credit, Genre, MusicDetails, Work
+from .providers import NotFound, ProviderError, http
+from .providers.igdb import TOKEN_CACHE_KEY, IGDBProvider, apicalypse_text
+from .providers.musicbrainz import MusicBrainzProvider, lucene_text
+from .providers.openlibrary import OpenLibraryProvider
+from .providers.tmdb import TMDBProvider
+
+User = get_user_model()
+
+TMDB_KEY = "a" * 32
+MBID = "b1392450-e666-3926-a536-22c65f834433"
+
+
+class FakeHttp:
+    """Answers `request_json` calls by the first route whose text is in the URL."""
+
+    def __init__(self, routes):
+        self.routes = routes
+        self.calls = []
+
+    def __call__(self, url, **kwargs):
+        self.calls.append((url, kwargs))
+        for part, answer in self.routes:
+            if part in url:
+                if isinstance(answer, Exception):
+                    raise answer
+                return answer(url, kwargs) if callable(answer) else answer
+        raise AssertionError(f"Unexpected request: {url}")
+
+    def urls(self):
+        return [url for url, _ in self.calls]
+
+
+def fake_http(test, routes):
+    fake = FakeHttp(routes)
+    patcher = mock.patch.object(http, "request_json", fake)
+    patcher.start()
+    test.addCleanup(patcher.stop)
+    return fake
+
+
+TMDB_MOVIE = {
+    "id": 438631,
+    "title": "Diuna",
+    "original_title": "Dune",
+    "release_date": "2021-09-15",
+    "overview": "Paul Atryda...",
+    "poster_path": "/poster1.jpg",
+    "genres": [{"id": 878, "name": "Sci-Fi"}, {"id": 12, "name": "Przygodowy"}],
+    "credits": {"crew": [
+        {"name": "Denis Villeneuve", "job": "Director"},
+        {"name": "Hans Zimmer", "job": "Original Music Composer"},
+    ]},
+}
+TMDB_SEARCH = {"results": [
+    {"id": 438631, "title": "Diuna", "original_title": "Dune", "release_date": "2021-09-15",
+     "poster_path": "/poster1.jpg", "overview": "..."},
+    {"id": 2, "title": "", "release_date": ""},  # no title: skipped
+    {"id": 3, "title": "Bad poster", "poster_path": "https://evil.example/x.jpg"},
+]}
+
+
+class HttpHelperTests(SimpleTestCase):
+    def response(self, body: bytes):
+        return mock.MagicMock(__enter__=lambda s: io.BytesIO(body), __exit__=lambda *a: False)
+
+    def test_only_https_and_known_hosts(self):
+        with mock.patch.object(http._opener, "open") as opener:
+            for url in (
+                "http://api.themoviedb.org/3/movie/1",
+                "https://evil.example/3/movie/1",
+                "https://api.themoviedb.org:8443/3/movie/1",
+                "file:///etc/passwd",
+            ):
+                with self.assertRaises(ProviderError):
+                    http.request_json(url)
+            opener.assert_not_called()
+
+    def test_sends_user_agent_and_decodes_json(self):
+        with mock.patch.object(http._opener, "open", return_value=self.response(b'{"ok": 1}')) as opener:
+            self.assertEqual(http.request_json("https://openlibrary.org/search.json", params={"q": "a b"}), {"ok": 1})
+        request = opener.call_args.args[0]
+        self.assertEqual(request.full_url, "https://openlibrary.org/search.json?q=a+b")
+        self.assertIn("github.com", request.get_header("User-agent"))
+        self.assertEqual(opener.call_args.kwargs["timeout"], 5)
+
+    @override_settings(EXTERNAL_MAX_RESPONSE_BYTES=10)
+    def test_too_large_response(self):
+        with mock.patch.object(http._opener, "open", return_value=self.response(b'{"a": "' + b"x" * 20 + b'"}')):
+            with self.assertRaises(ProviderError):
+                http.request_json("https://openlibrary.org/x.json")
+
+    def test_errors(self):
+        not_found = urllib.error.HTTPError("u", 404, "Not Found", {}, None)
+        with mock.patch.object(http._opener, "open", side_effect=not_found):
+            with self.assertRaises(NotFound):
+                http.request_json("https://openlibrary.org/x.json")
+        server_error = urllib.error.HTTPError("u", 500, "Error", {}, None)
+        with mock.patch.object(http._opener, "open", side_effect=server_error):
+            with self.assertRaises(ProviderError) as caught:
+                http.request_json("https://openlibrary.org/x.json")
+        self.assertEqual(caught.exception.status, 500)
+        with mock.patch.object(http._opener, "open", side_effect=TimeoutError()):
+            with self.assertRaises(ProviderError):
+                http.request_json("https://openlibrary.org/x.json")
+        with mock.patch.object(http._opener, "open", return_value=self.response(b"<html>")):
+            with self.assertRaises(ProviderError):
+                http.request_json("https://openlibrary.org/x.json")
+
+    def test_redirects_are_not_followed(self):
+        handler = http._NoRedirects()
+        self.assertIsNone(handler.redirect_request(None, None, 302, "Found", {}, "https://evil.example/"))
+
+
+class ExternalTestCase(APITestCase):
+    def setUp(self):
+        cache.clear()  # cached answers and throttle counters
+        self.alice = User.objects.create_user("alice", "alice@example.com", "x")
+        self.client.force_authenticate(self.alice)
+
+    def search(self, q, media_type):
+        return self.client.get(reverse("external-search"), {"q": q, "type": media_type})
+
+    def import_work(self, source, external_id, **extra):
+        return self.client.post(
+            reverse("external-import"), {"source": source, "external_id": external_id, **extra}, format="json"
+        )
+
+
+@override_settings(TMDB_API_KEY=TMDB_KEY)
+class TMDBTests(ExternalTestCase):
+    def test_search(self):
+        fake = fake_http(self, [("/search/movie", TMDB_SEARCH)])
+        response = self.search("  Diuna ", "movie")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["source"], "tmdb")
+        results = response.data["results"]
+        self.assertEqual([r["title"] for r in results], ["Diuna", "Bad poster"])
+        self.assertEqual(results[0]["external_id"], "movie:438631")
+        self.assertEqual(results[0]["cover"], "https://image.tmdb.org/t/p/w500/poster1.jpg")
+        self.assertEqual(results[0]["source_url"], "https://www.themoviedb.org/movie/438631")
+        self.assertIsNone(results[0]["work_id"])
+        self.assertEqual(results[1]["cover"], "")  # a poster path that is not a plain file name
+        params = fake.calls[0][1]["params"]
+        self.assertEqual(params["api_key"], TMDB_KEY)
+        self.assertEqual(params["query"], "Diuna")
+        self.assertEqual(params["language"], "pl-PL")
+
+    @override_settings(TMDB_API_KEY="t" * 200)
+    def test_read_access_token_goes_in_header(self):
+        fake = fake_http(self, [("/search/tv", {"results": []})])
+        self.search("Breaking", "series")
+        self.assertEqual(fake.calls[0][1]["headers"], {"Authorization": "Bearer " + "t" * 200})
+        self.assertNotIn("api_key", fake.calls[0][1]["params"])
+
+    def test_search_shows_works_already_imported(self):
+        work = Work.objects.create(title="Diuna", media_type="movie", external_source="tmdb", external_id="movie:438631")
+        fake_http(self, [("/search/movie", TMDB_SEARCH)])
+        self.assertEqual(self.search("Diuna", "movie").data["results"][0]["work_id"], work.id)
+
+    def test_search_is_cached(self):
+        fake = fake_http(self, [("/search/movie", TMDB_SEARCH)])
+        self.search("Diuna", "movie")
+        self.search("diuna", "movie")
+        self.assertEqual(len(fake.calls), 1)
+
+    def test_search_validation(self):
+        fake = fake_http(self, [])
+        self.assertEqual(self.search("Du", "movie").status_code, 400)
+        self.assertEqual(self.search("Diuna", "").status_code, 400)
+        self.assertEqual(self.search("Diuna", "podcast").status_code, 400)
+        self.assertEqual(fake.calls, [])
+
+    def test_search_needs_login(self):
+        self.client.force_authenticate(None)
+        self.assertEqual(self.search("Diuna", "movie").status_code, 403)
+
+    def test_source_down_gives_503_and_is_not_asked_again_at_once(self):
+        fake = fake_http(self, [("/search/movie", ProviderError("HTTP 500", status=500))])
+        response = self.search("Diuna", "movie")
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("TMDB", response.data["detail"])
+        self.search("Diuna", "movie")
+        self.assertEqual(len(fake.calls), 1)
+
+    @override_settings(TMDB_API_KEY="")
+    def test_missing_key_turns_tmdb_off(self):
+        fake = fake_http(self, [])
+        self.assertEqual(self.search("Diuna", "movie").status_code, 503)
+        self.assertEqual(self.import_work("tmdb", "movie:1").status_code, 503)
+        self.assertEqual(fake.calls, [])
+
+    def test_search_is_throttled(self):
+        fake_http(self, [("/search/movie", {"results": []})])
+        codes = [self.search(f"Diuna {i}", "movie").status_code for i in range(31)]
+        self.assertEqual(codes[:30], [200] * 30)
+        self.assertEqual(codes[30], 429)
+
+    def test_import_creates_a_small_catalogue_work(self):
+        fake = fake_http(self, [("/movie/438631", TMDB_MOVIE)])
+        Genre.objects.create(name="sci-fi")
+        response = self.import_work("tmdb", "movie:438631")
+        self.assertEqual(response.status_code, 201)
+        work = Work.objects.get(pk=response.data["id"])
+        self.assertIsNone(work.created_by)
+        self.assertEqual((work.external_source, work.external_id), ("tmdb", "movie:438631"))
+        self.assertEqual((work.title, work.original_title, work.media_type), ("Diuna", "Dune", "movie"))
+        self.assertEqual(work.release_date, date(2021, 9, 15))
+        self.assertEqual(work.cover_url, "https://image.tmdb.org/t/p/w500/poster1.jpg")
+        self.assertEqual(work.description, "")  # fetched live, never stored
+        self.assertEqual(sorted(g.name for g in work.genres.all()), ["Przygodowy", "sci-fi"])  # existing genre reused
+        credit = Credit.objects.get(work=work)
+        self.assertEqual((str(credit.person), credit.role), ("Denis Villeneuve", "director"))
+        self.assertEqual(response.data["external_source"], "tmdb")
+        self.assertEqual(response.data["cover"], work.cover_url)
+        self.assertIn("append_to_response", fake.calls[0][1]["params"])
+
+    def test_import_twice_returns_the_same_work(self):
+        fake = fake_http(self, [("/movie/438631", TMDB_MOVIE)])
+        first = self.import_work("tmdb", "movie:438631")
+        second = self.import_work("tmdb", "movie:438631")
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(first.data["id"], second.data["id"])
+        self.assertEqual(Work.objects.filter(external_source="tmdb").count(), 1)
+        self.assertEqual(len(fake.calls), 1)
+
+    def test_import_rejects_bad_input_without_asking_the_source(self):
+        fake = fake_http(self, [])
+        for external_id in ("438631", "movie:abc", "movie:1/../../x", "tv:1?x=1", ""):
+            self.assertEqual(self.import_work("tmdb", external_id).status_code, 404, external_id)
+        self.assertEqual(self.import_work("imdb", "tt1").status_code, 400)
+        self.assertEqual(self.import_work("tmdb", ["movie:1"]).status_code, 400)
+        self.assertEqual(fake.calls, [])
+
+    def test_import_of_unknown_work(self):
+        fake_http(self, [("/movie/9", NotFound())])
+        self.assertEqual(self.import_work("tmdb", "movie:9").status_code, 404)
+        self.assertFalse(Work.objects.exists())
+
+    def test_import_needs_login(self):
+        self.client.force_authenticate(None)
+        self.assertEqual(self.import_work("tmdb", "movie:1").status_code, 403)
+
+    def test_series_creators_and_english_overview_fallback(self):
+        series = {
+            "id": 1396, "name": "Breaking Bad", "original_name": "Breaking Bad", "first_air_date": "2008-01-20",
+            "overview": "", "created_by": [{"name": "Vince Gilligan"}], "genres": [{"name": "Dramat"}],
+        }
+        fake = fake_http(self, [
+            ("/tv/1396", lambda url, kw: series if kw["params"]["language"] == "pl-PL" else {"overview": "Walter White..."}),
+        ])
+        work = TMDBProvider().fetch("tv:1396")
+        self.assertEqual(work.media_type, "series")
+        self.assertEqual(work.original_title, "")  # the same as the title
+        self.assertEqual(work.creators, ["Vince Gilligan"])
+        self.assertEqual(work.description, "Walter White...")  # no Polish overview: the English one
+        self.assertEqual([kw["params"]["language"] for _, kw in fake.calls], ["pl-PL", "en-US"])
+
+
+@override_settings(TMDB_API_KEY=TMDB_KEY)
+class LiveDetailsTests(ExternalTestCase):
+    def setUp(self):
+        super().setUp()
+        self.work = Work.objects.create(
+            title="Diuna", media_type="movie", external_source="tmdb", external_id="movie:438631",
+            cover_url="https://image.tmdb.org/t/p/w500/old.jpg",
+        )
+        self.url = reverse("work-external", args=[self.work.id])
+
+    def test_description_and_cover_are_fetched_live(self):
+        fake = fake_http(self, [("/movie/438631", TMDB_MOVIE)])
+        self.client.force_authenticate(None)  # work pages are public
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data, {
+            "source": "tmdb",
+            "external_id": "movie:438631",
+            "available": True,
+            "description": "Paul Atryda...",
+            "cover": "https://image.tmdb.org/t/p/w500/poster1.jpg",
+            "source_url": "https://www.themoviedb.org/movie/438631",
+        })
+        self.client.get(self.url)
+        self.assertEqual(len(fake.calls), 1)  # the second view comes from the cache
+        self.work.refresh_from_db()
+        self.assertEqual(self.work.description, "")
+
+    @override_settings(EXTERNAL_LIVE_CACHE_SECONDS=0)
+    def test_cache_time_is_a_setting(self):
+        fake = fake_http(self, [("/movie/438631", TMDB_MOVIE)])
+        self.client.get(self.url)
+        self.client.get(self.url)
+        self.assertEqual(len(fake.calls), 2)
+
+    def test_source_down_shows_the_stored_basics(self):
+        fake_http(self, [("/movie/438631", ProviderError("timeout"))])
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.data["available"])
+        self.assertEqual(response.data["description"], "")
+        self.assertEqual(response.data["cover"], "https://image.tmdb.org/t/p/w500/old.jpg")
+
+    @override_settings(TMDB_API_KEY="")
+    def test_missing_key(self):
+        fake = fake_http(self, [])
+        self.assertFalse(self.client.get(self.url).data["available"])
+        self.assertEqual(fake.calls, [])
+
+    def test_work_without_a_source(self):
+        own = Work.objects.create(title="Mine", media_type="book")
+        self.assertEqual(self.client.get(reverse("work-external", args=[own.id])).status_code, 404)
+
+    def test_work_detail_has_the_source(self):
+        response = self.client.get(reverse("work-detail", args=[self.work.id]))
+        self.assertEqual(response.data["external_source"], "tmdb")
+        self.assertEqual(response.data["external_id"], "movie:438631")
+
+
+IGDB_GAME = {
+    "id": 1942, "name": "The Witcher 3: Wild Hunt", "slug": "the-witcher-3-wild-hunt",
+    "first_release_date": 1431993600, "cover": {"id": 1, "image_id": "co1wyy"},
+    "genres": [{"id": 12, "name": "Role-playing (RPG)"}],
+    "involved_companies": [
+        {"developer": True, "company": {"name": "CD Projekt RED"}},
+        {"developer": False, "company": {"name": "Bandai Namco"}},
+    ],
+    "summary": "Geralt...",
+}
+
+
+@override_settings(IGDB_CLIENT_ID="client", IGDB_CLIENT_SECRET="secret")
+class IGDBTests(ExternalTestCase):
+    def routes(self, games):
+        return [
+            ("id.twitch.tv", {"access_token": "token1", "expires_in": 5000000, "token_type": "bearer"}),
+            ("api.igdb.com", games),
+        ]
+
+    def test_search_and_token_cache(self):
+        fake = fake_http(self, self.routes([IGDB_GAME]))
+        response = self.search('Witcher"; fields *; where id = 1', "game")
+        self.assertEqual(response.status_code, 200)
+        result = response.data["results"][0]
+        self.assertEqual(result["external_id"], "1942")
+        self.assertEqual(result["release_date"], "2015-05-19")
+        self.assertEqual(result["creators"], ["CD Projekt RED"])  # developers only
+        self.assertEqual(result["cover"], "https://images.igdb.com/igdb/image/upload/t_cover_big/co1wyy.jpg")
+        self.assertEqual(result["source_url"], "https://www.igdb.com/games/the-witcher-3-wild-hunt")
+        token_call, query_call = fake.calls
+        self.assertEqual(token_call[1]["params"]["grant_type"], "client_credentials")
+        self.assertEqual(query_call[1]["headers"]["Authorization"], "Bearer token1")
+        self.assertEqual(query_call[1]["headers"]["Client-ID"], "client")
+        body = query_call[1]["data"].decode()
+        self.assertTrue(body.startswith('search "Witcher fields * where id = 1"; fields'))
+        self.assertEqual(query_call[1]["min_interval"], 0.25)
+        self.search("Cyberpunk", "game")
+        self.assertEqual(fake.urls().count("https://id.twitch.tv/oauth2/token"), 1)  # token reused
+
+    def test_expired_token_is_renewed_once(self):
+        answers = iter([ProviderError("HTTP 401", status=401), [IGDB_GAME]])
+
+        def games(url, kwargs):
+            answer = next(answers)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        cache.set(TOKEN_CACHE_KEY, "old")
+        fake = fake_http(self, [("id.twitch.tv", {"access_token": "new", "expires_in": 100}), ("api.igdb.com", games)])
+        work = IGDBProvider().fetch("1942")
+        self.assertEqual(work.description, "Geralt...")
+        self.assertEqual(fake.calls[-1][1]["headers"]["Authorization"], "Bearer new")
+        self.assertIn("where id = 1942;", fake.calls[-1][1]["data"].decode())
+
+    def test_import(self):
+        fake_http(self, self.routes([IGDB_GAME]))
+        response = self.import_work("igdb", "1942")
+        self.assertEqual(response.status_code, 201)
+        work = Work.objects.get(pk=response.data["id"])
+        self.assertEqual((work.media_type, work.external_id), ("game", "1942"))
+        self.assertEqual(Credit.objects.get(work=work).role, "developer")
+        self.assertEqual(work.description, "")
+
+    def test_unknown_game(self):
+        fake_http(self, self.routes([]))
+        with self.assertRaises(NotFound):
+            IGDBProvider().fetch("5")
+
+    @override_settings(IGDB_CLIENT_SECRET="")
+    def test_missing_secret_turns_igdb_off(self):
+        fake = fake_http(self, [])
+        self.assertEqual(self.search("Witcher", "game").status_code, 503)
+        self.assertEqual(fake.calls, [])
+
+    def test_query_text_cannot_break_out(self):
+        self.assertEqual(apicalypse_text('a"b\\c;d'), "a b c d")
+
+
+class OpenLibraryTests(ExternalTestCase):
+    SEARCH = {"docs": [
+        {"key": "/works/OL2852373W", "title": "Lalka", "author_name": ["Bolesław Prus"],
+         "first_publish_year": 1890, "cover_i": 912117},
+        {"key": "/books/OL1M", "title": "An edition, not a work"},
+        {"key": "/works/OL5W", "title": "No cover"},
+    ]}
+    WORK = {
+        "key": "/works/OL2852373W", "title": "Lalka", "first_publish_date": "1949",
+        "description": {"type": "/type/text", "value": "Powieść  o\n\nWokulskim"}, "covers": [912117],
+        "type": {"key": "/type/work"},
+    }
+
+    def test_search(self):
+        fake = fake_http(self, [("search.json", self.SEARCH)])
+        results = self.search("Lalka", "comic").data["results"]
+        self.assertEqual([r["external_id"] for r in results], ["OL2852373W", "OL5W"])
+        self.assertEqual(results[0]["media_type"], "comic")
+        self.assertEqual(results[0]["cover"], "https://covers.openlibrary.org/b/id/912117-L.jpg")
+        self.assertEqual(results[0]["creators"], ["Bolesław Prus"])
+        self.assertEqual(results[1]["cover"], "")
+        self.assertEqual(fake.calls[0][1]["min_interval"], 0.34)
+
+    def test_fetch_and_import_as_comic(self):
+        fake_http(self, [("/works/OL2852373W.json", self.WORK), ("search.json", self.SEARCH)])
+        work = OpenLibraryProvider().fetch("OL2852373W")
+        self.assertEqual(work.description, "Powieść o\n\nWokulskim")
+        self.assertEqual(work.release_date, date(1890, 1, 1))  # the first edition, not the work record's date
+        response = self.import_work("openlibrary", "OL2852373W", media_type="comic")
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data["media_type"], "comic")
+        self.assertEqual(Credit.objects.get(work_id=response.data["id"]).role, "author")
+
+    def test_media_type_of_another_source_is_ignored(self):
+        fake_http(self, [("/works/OL2852373W.json", self.WORK), ("search.json", self.SEARCH)])
+        self.assertEqual(self.import_work("openlibrary", "OL2852373W", media_type="game").data["media_type"], "book")
+
+    def test_redirected_work_is_not_found(self):
+        fake_http(self, [("/works/OL9W.json", {"type": {"key": "/type/redirect"}, "location": "/works/OL1W"})])
+        with self.assertRaises(NotFound):
+            OpenLibraryProvider().fetch("OL9W")
+
+
+class MusicBrainzTests(ExternalTestCase):
+    GROUP = {
+        "id": MBID, "title": "OK Computer", "first-release-date": "1997-05-21", "primary-type": "Album",
+        "secondary-types": [], "artist-credit": [{"name": "Radiohead", "artist": {"name": "Radiohead"}}],
+        "genres": [{"name": "alternative rock", "count": 10}],
+    }
+
+    def test_search_escapes_lucene(self):
+        fake = fake_http(self, [("release-group", {"release-groups": [self.GROUP, {"id": "not-a-uuid", "title": "x"}]})])
+        results = self.search("OK: Computer (1997)", "music").data["results"]
+        self.assertEqual([r["external_id"] for r in results], [MBID])
+        self.assertEqual(results[0]["cover"], f"https://coverartarchive.org/release-group/{MBID}/front-500")
+        params = fake.calls[0][1]["params"]
+        self.assertEqual(params["query"], r"OK\: Computer \(1997\)")
+        self.assertEqual(params["fmt"], "json")
+        self.assertEqual(fake.calls[0][1]["min_interval"], 1.0)
+
+    def test_lucene_text(self):
+        self.assertEqual(lucene_text('AC/DC "live"'), r'AC\/DC \"live\"')
+
+    def test_import_creates_music_details(self):
+        fake = fake_http(self, [(f"/release-group/{MBID}", self.GROUP)])
+        response = self.import_work("musicbrainz", MBID)
+        self.assertEqual(response.status_code, 201)
+        work = Work.objects.get(pk=response.data["id"])
+        self.assertEqual(str(work.music.musicbrainz_id), MBID)
+        self.assertEqual(work.music.kind, "album")
+        self.assertEqual([g.name for g in work.genres.all()], ["Alternative rock"])
+        self.assertEqual(fake.calls[0][1]["params"]["inc"], "artist-credits genres")
+
+    def test_album_from_import_albums_is_reused(self):
+        album = Work.objects.create(title="OK Computer", media_type="music")
+        MusicDetails.objects.create(work=album, musicbrainz_id=MBID)
+        fake = fake_http(self, [])
+        response = self.import_work("musicbrainz", MBID)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["id"], album.id)
+        album.refresh_from_db()
+        self.assertEqual((album.external_source, album.external_id), ("musicbrainz", MBID))
+        self.assertEqual(fake.calls, [])
+
+    def test_fetch_of_bad_answer(self):
+        fake_http(self, [("release-group", {"id": MBID})])  # no title
+        with self.assertRaises(NotFound):
+            MusicBrainzProvider().fetch(MBID)

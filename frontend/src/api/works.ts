@@ -44,6 +44,9 @@ export interface Work extends Omit<WorkSummary, "creators"> {
   credits: Credit[];
   music: MusicDetails | null;
   created_by: string | null; // username, null for catalogue works
+  // Where an imported catalogue work comes from; empty for works added by hand.
+  external_source: "" | "tmdb" | "igdb" | "openlibrary" | "musicbrainz";
+  external_id: string;
 }
 
 // 545 -> "9:05", 4000 -> "1:06:40"

@@ -185,7 +185,7 @@ export const SearchBox = ({ onSelectMedia, onSelectFranchise }: SearchBoxProps) 
               className="flex w-full cursor-pointer items-center gap-2 border-t border-[#D5C5B2] bg-[#F3ECE1] px-3 py-2.5 text-left text-xs font-semibold text-[#6B4423] hover:bg-[#E8DEC8]"
             >
               <Plus className="h-3.5 w-3.5" />
-              Nie ma tego, czego szukasz? Dodaj własne dzieło
+              Nie ma tego, czego szukasz? Znajdź w internecie lub dodaj własne
             </button>
           )}
         </div>
