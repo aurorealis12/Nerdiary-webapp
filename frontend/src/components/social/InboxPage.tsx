@@ -7,6 +7,7 @@ import { WorkCover } from '@/components/media/WorkCover'
 import { MEDIA_TYPE_LABELS } from '@/components/media/mediaTypes'
 import { describeApiError } from '@/utils/apiError'
 import { plural } from '@/utils/text'
+import { MouseLoader } from '@/components/layout/MouseLoader'
 
 const formatDate = (iso: string) =>
   new Date(iso).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' })
@@ -111,7 +112,7 @@ export const InboxPage = ({ onSelectMedia, onOpenProfile }: InboxPageProps) => {
 
       {isLoading && items.length === 0 ? (
         <div className="rounded-xl border border-[#D5C5B2] bg-[#F3ECE1] p-10 text-center text-sm text-[#7D6149]">
-          Ładowanie skrzynki...
+          <MouseLoader label="Ładowanie skrzynki..." />
         </div>
       ) : items.length === 0 ? (
         <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-[#D5C5B2] bg-[#F3ECE1] p-10 text-center">
@@ -239,7 +240,7 @@ export const InboxPage = ({ onSelectMedia, onOpenProfile }: InboxPageProps) => {
               onClick={() => void load(nextPage)}
               className="mx-auto border-[#D5C5B2] bg-[#FAF6F0] text-xs font-semibold text-[#4A3525] hover:bg-[#E8DEC8]"
             >
-              {isLoading ? 'Ładowanie...' : 'Pokaż starsze'}
+              {isLoading ? <MouseLoader inline size={16} /> : 'Pokaż starsze'}
             </Button>
           )}
         </>

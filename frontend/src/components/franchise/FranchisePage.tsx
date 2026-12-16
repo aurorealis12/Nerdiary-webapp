@@ -5,6 +5,7 @@ import { worksApi, type Franchise } from '@/api/works'
 import { describeApiError } from '@/utils/apiError'
 import { CollectionStrip } from './CollectionStrip'
 import { worksLabel } from '@/utils/text'
+import { MouseLoader } from '@/components/layout/MouseLoader'
 
 interface FranchisePageProps {
   franchiseId: number
@@ -53,7 +54,7 @@ export const FranchisePage = ({ franchiseId, onBack, onSelectMedia }: FranchiseP
         <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error}</div>
       ) : !franchise ? (
         <div className="rounded-xl border border-[#D5C5B2] bg-[#F3ECE1] p-10 text-center text-sm text-[#7D6149]">
-          Ładowanie uniwersum...
+          <MouseLoader label="Ładowanie uniwersum..." />
         </div>
       ) : (
         <section className="space-y-6 rounded-xl border border-[#D5C5B2] bg-[#F3ECE1] p-6 shadow-xs">

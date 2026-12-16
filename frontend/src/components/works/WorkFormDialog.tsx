@@ -28,6 +28,8 @@ interface WorkFormDialogProps {
   // Set when editing your own work; empty for a new one.
   work?: Work
   initialTitle?: string
+  // The tab a new work starts on (the header search opens the form, it has searched the internet already).
+  initialMode?: 'external' | 'own'
   onSaved: (work: Work) => void
   onClose: () => void
 }
@@ -39,10 +41,16 @@ const MODES: { id: Mode; label: string }[] = [
   { id: 'own', label: 'Dodaj własne' },
 ]
 
-export const WorkFormDialog = ({ work, initialTitle = '', onSaved, onClose }: WorkFormDialogProps) => {
+export const WorkFormDialog = ({
+  work,
+  initialTitle = '',
+  initialMode = 'external',
+  onSaved,
+  onClose,
+}: WorkFormDialogProps) => {
   const fileInput = useRef<HTMLInputElement>(null)
   // A new work is first searched for in the external catalogues; editing is always the form.
-  const [mode, setMode] = useState<Mode>(work ? 'own' : 'external')
+  const [mode, setMode] = useState<Mode>(work ? 'own' : initialMode)
   const initialYear = work?.release_date?.slice(0, 4) ?? ''
 
   const [mediaType, setMediaType] = useState<MediaType>(work?.media_type ?? 'book')

@@ -8,6 +8,7 @@ import { MEDIA_TYPE_LABELS } from '@/components/media/mediaTypes'
 import { MEDIA_TYPE_ORDER, STATUS_LABELS, STATUS_ORDER, selectClass } from '@/components/library/constants'
 import { describeApiError } from '@/utils/apiError'
 import { plainText, worksLabel } from '@/utils/text'
+import { MouseLoader } from '@/components/layout/MouseLoader'
 
 interface UserLibraryProps {
   username: string
@@ -75,7 +76,7 @@ export const UserLibrary = ({ username, onBack, onSelectMedia }: UserLibraryProp
       {error ? (
         <p className="py-6 text-center text-sm text-[#7D6149]">{error}</p>
       ) : entries === null ? (
-        <p className="py-6 text-center text-sm text-[#7D6149]">Ładowanie biblioteki...</p>
+        <div className="py-6 text-center text-sm"><MouseLoader label="Ładowanie biblioteki..." /></div>
       ) : entries.length === 0 ? (
         <p className="py-6 text-center text-sm text-[#7D6149]">Biblioteka jest jeszcze pusta.</p>
       ) : (

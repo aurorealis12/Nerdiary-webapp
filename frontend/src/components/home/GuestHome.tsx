@@ -6,6 +6,7 @@ import { AuthForm } from '@/components/layout/AuthForm'
 import { worksApi, type Work } from '@/api/works'
 import { WorkCover } from '@/components/media/WorkCover'
 import { MEDIA_TYPE_LABELS } from '@/components/media/mediaTypes'
+import { MouseLoader } from '@/components/layout/MouseLoader'
 
 const INFO_SECTIONS = [
   {
@@ -104,7 +105,7 @@ export const GuestHome = ({ onSelectMedia }: GuestHomeProps) => {
         </div>
 
         {isLoadingWorks ? (
-          <p className="py-6 text-center text-sm text-[#7D6149]">Ładowanie katalogu...</p>
+          <div className="py-6 text-center text-sm"><MouseLoader label="Ładowanie katalogu..." /></div>
         ) : popularWorks.length === 0 ? (
           <p className="py-6 text-center text-sm text-[#7D6149]">Brak dzieł w bazie.</p>
         ) : (
@@ -146,7 +147,7 @@ export const GuestHome = ({ onSelectMedia }: GuestHomeProps) => {
         </div>
 
         {isLoadingWorks ? (
-          <p className="py-6 text-center text-sm text-[#7D6149]">Ładowanie nowości...</p>
+          <div className="py-6 text-center text-sm"><MouseLoader label="Ładowanie nowości..." /></div>
         ) : recentlyAdded.length === 0 ? (
           <p className="py-6 text-center text-sm text-[#7D6149]">Brak dzieł w bazie.</p>
         ) : (

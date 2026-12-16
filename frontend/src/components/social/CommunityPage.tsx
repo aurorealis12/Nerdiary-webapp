@@ -7,6 +7,7 @@ import type { Relation } from '@/api/social'
 import { UserAvatar } from '@/components/profile/UserAvatar'
 import { describeApiError } from '@/utils/apiError'
 import { FriendButton } from './FriendButton'
+import { MouseLoader } from '@/components/layout/MouseLoader'
 
 interface CommunityPageProps {
   onOpenProfile: (username: string) => void
@@ -110,7 +111,7 @@ export const CommunityPage = ({ onOpenProfile }: CommunityPageProps) => {
               onClick={() => void load(nextPage, search.trim())}
               className="mx-auto border-[#D5C5B2] bg-[#FAF6F0] text-xs font-semibold text-[#4A3525] hover:bg-[#E8DEC8]"
             >
-              {isLoading ? 'Ładowanie...' : 'Pokaż więcej'}
+              {isLoading ? <MouseLoader inline size={16} /> : 'Pokaż więcej'}
             </Button>
           )}
         </>

@@ -81,6 +81,13 @@ class Provider:
         """Everything about one work, including the description. Raises NotFound."""
         raise NotImplementedError
 
+    def popular(self, media_type: str, genres: list[str]) -> list[ExternalWork] | None:
+        """The most popular works, of the given genres (keys from genres.py) when there are any.
+
+        None when the source cannot answer: it has no popularity, or none of the genres.
+        """
+        return None
+
 
 def clean(value, limit: int = 255) -> str:
     """A single line of text, cut to the column length."""

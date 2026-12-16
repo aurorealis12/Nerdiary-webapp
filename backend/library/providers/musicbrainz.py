@@ -5,6 +5,7 @@ Covers are links to the Cover Art Archive, never downloaded.
 """
 
 import re
+import time
 
 from library.management.commands.import_albums import (
     cover_link,
@@ -14,10 +15,11 @@ from library.management.commands.import_albums import (
 )
 
 from . import http
-from .base import MAX_RESULTS, ExternalWork, Provider, clean, parse_date
+from .base import MAX_RESULTS, ExternalWork, Provider, ProviderError, clean, parse_date
 
 API = "https://musicbrainz.org/ws/2/release-group"
 MIN_INTERVAL = 1.0
+RETRY_AFTER = 1.1
 UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 LUCENE_SPECIAL = re.compile(r'([+\-&|!(){}\[\]^"~*?:\\/])')
 
@@ -34,7 +36,16 @@ class MusicBrainzProvider(Provider):
     id_pattern = re.compile(UUID)
 
     def _get(self, path: str, params: dict):
-        return http.request_json(f"{API}{path}", params={**params, "fmt": "json"}, min_interval=MIN_INTERVAL)
+        for attempt in range(2):
+            try:
+                return http.request_json(f"{API}{path}", params={**params, "fmt": "json"}, min_interval=MIN_INTERVAL)
+            except ProviderError as error:
+                # 503: MusicBrainz is busy (its whole server, or our 1 request per second); it asks
+                # to try again after a second. Only once, so a page never waits long.
+                if error.status != 503 or attempt:
+                    raise
+                time.sleep(RETRY_AFTER)
+        return None
 
     def search(self, query: str, media_type: str) -> list[ExternalWork]:
         data = self._get("", {"query": lucene_text(query), "limit": MAX_RESULTS})

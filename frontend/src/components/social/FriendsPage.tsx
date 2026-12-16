@@ -11,6 +11,7 @@ import {
 } from '@/api/social'
 import { UserAvatar } from '@/components/profile/UserAvatar'
 import { describeApiError } from '@/utils/apiError'
+import { MouseLoader } from '@/components/layout/MouseLoader'
 
 type Tab = 'friends' | 'requests'
 
@@ -113,7 +114,7 @@ const FriendsTab = ({ onOpenProfile }: FriendsPageProps) => {
       {error && <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error}</div>}
 
       {isLoading && friends.length === 0 ? (
-        <p className="p-6 text-center text-sm text-[#7D6149]">Ładowanie znajomych...</p>
+        <div className="p-6 text-center text-sm"><MouseLoader label="Ładowanie znajomych..." /></div>
       ) : friends.length === 0 ? (
         search.trim() ? (
           <EmptyState title="Brak wyników" text="Nikt z Twoich znajomych nie ma takiej nazwy." />
@@ -170,7 +171,7 @@ const FriendsTab = ({ onOpenProfile }: FriendsPageProps) => {
               onClick={() => void load(nextPage, search.trim())}
               className="mx-auto border-[#D5C5B2] bg-[#FAF6F0] text-xs font-semibold text-[#4A3525] hover:bg-[#E8DEC8]"
             >
-              {isLoading ? 'Ładowanie...' : 'Pokaż więcej'}
+              {isLoading ? <MouseLoader inline size={16} /> : 'Pokaż więcej'}
             </Button>
           )}
         </>
@@ -234,7 +235,11 @@ const RequestsTab = ({ onOpenProfile, onCountChange }: FriendsPageProps & { onCo
   }
 
   if (isLoading) {
-    return <p className="p-6 text-center text-sm text-[#7D6149]">Ładowanie zaproszeń...</p>
+    return (
+      <div className="p-6 text-center text-sm">
+        <MouseLoader label="Ładowanie zaproszeń..." />
+      </div>
+    )
   }
 
   return (

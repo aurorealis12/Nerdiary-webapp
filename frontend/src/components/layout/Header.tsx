@@ -9,6 +9,7 @@ import { SearchBox } from '@/components/layout/SearchBox'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import type { MediaType } from '@/api/works'
 import { useSocialCounts } from '@/components/social/useSocialCounts'
+import { MOUSE_LOGO } from '@/components/layout/MouseLoader'
 
 // A small number on a header button; "9+" keeps it narrow.
 const Badge = ({ count, label }: { count: number; label: string }) =>
@@ -94,9 +95,7 @@ export const Header = ({ onHomeClick, onProfileClick, onLibraryClick, onInboxCli
             }}
             className="flex shrink-0 items-center gap-2.5"
           >
-            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#6B4423] text-xs font-bold text-[#FAF6F0]">
-              LOGO
-            </div>
+            <img src={MOUSE_LOGO} alt="" aria-hidden="true" className="h-10 w-10 object-contain" />
             <span className="text-xl font-bold text-[#4A3525]">Nerdiary</span>
           </a>
 

@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from django.conf import settings
 from django.core.cache import cache
 
+from . import genres as genre_names
 from . import http
 from .base import (
     MAX_CREATORS,
@@ -23,6 +24,9 @@ from .base import (
 
 TOKEN_URL = "https://id.twitch.tv/oauth2/token"
 API = "https://api.igdb.com/v4/games"
+GENRES_API = "https://api.igdb.com/v4/genres"
+# "Popular" here: the games with the most ratings.
+MIN_RATINGS = 20
 COVER = "https://images.igdb.com/igdb/image/upload/t_cover_big/{image_id}.jpg"
 IMAGE_ID = re.compile(r"^[a-z0-9]+$")
 SLUG = re.compile(r"^[a-z0-9-]+$")
@@ -72,7 +76,7 @@ class IGDBProvider(Provider):
         cache.set(TOKEN_CACHE_KEY, token, max(60, min(expires_in - 300, 30 * 24 * 3600)))
         return token
 
-    def _query(self, body: str) -> list:
+    def _query(self, body: str, url: str = API) -> list:
         if not self.enabled():
             raise ProviderDisabled("IGDB_CLIENT_ID or IGDB_CLIENT_SECRET is not set")
         for attempt in range(2):
@@ -82,7 +86,7 @@ class IGDBProvider(Provider):
                 "Content-Type": "text/plain",
             }
             try:
-                data = http.request_json(API, headers=headers, data=body.encode(), min_interval=MIN_INTERVAL)
+                data = http.request_json(url, headers=headers, data=body.encode(), min_interval=MIN_INTERVAL)
             except ProviderError as error:
                 # An expired or revoked token: get a new one once.
                 if error.status == 401 and attempt == 0:
@@ -105,6 +109,27 @@ class IGDBProvider(Provider):
         if work is None:
             raise NotFound()
         return work
+
+    def _genres(self) -> list[tuple[int, str]]:
+        found = cache.get("external:igdb:genres")
+        if found is None:
+            items = self._query("fields id,name; limit 100;", url=GENRES_API)
+            found = [
+                (g["id"], clean(g["name"])) for g in items
+                if isinstance(g, dict) and isinstance(g.get("id"), int) and isinstance(g.get("name"), str)
+            ]
+            cache.set("external:igdb:genres", found, settings.EXTERNAL_GENRE_CACHE_SECONDS)
+        return found
+
+    def popular(self, media_type: str, genres: list[str]) -> list[ExternalWork] | None:
+        where = f"total_rating_count > {MIN_RATINGS}"
+        if genres:
+            ids = genre_names.match_ids(self._genres(), genres)
+            if not ids:
+                return None
+            where += f" & genres = ({','.join(str(int(i)) for i in ids)})"  # any of them
+        items = self._query(f"fields {FIELDS}; where {where}; sort total_rating_count desc; limit {MAX_RESULTS};")
+        return [work for work in (self._parse(item) for item in items) if work]
 
     def _parse(self, item) -> ExternalWork | None:
         if not isinstance(item, dict) or not isinstance(item.get("id"), int):

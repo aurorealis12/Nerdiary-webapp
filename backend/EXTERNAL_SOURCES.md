@@ -30,7 +30,13 @@ Search results use `EXTERNAL_SEARCH_CACHE_SECONDS` (also short). Both can be cha
   redirects are not followed, ids are checked against a pattern before they go into an address.
   MusicBrainz and Open Library calls are spaced (1/s and 3/s per process), IGDB 4/s.
 - Search, import and the live cache: `library/external.py`; endpoints in `LIBRARY_API.md`.
-- A source that fails is not asked again for `EXTERNAL_FAILURE_CACHE_SECONDS` (60 s).
+- A source that fails is not asked again for `EXTERNAL_FAILURE_CACHE_SECONDS` (60 s). MusicBrainz answers
+  503 when its whole server is busy; it is asked once more after a second.
+- "Popular" (`GET /api/external/popular/`): TMDB discover sorted by popularity (at least 100 votes; series
+  without talk shows, news, reality and soaps), IGDB the games with the most ratings, Open Library the daily
+  trending books, or the works of a subject (sorted by editions), comics from the `comics` subject.
+  MusicBrainz has no popularity. Genres are matched by name (`providers/genres.py`); the genre lists of
+  TMDB and IGDB are cached for `EXTERNAL_GENRE_CACHE_SECONDS` (a day).
 - The cache is Django's default (memory of one process). With several server processes in
   deployment, set a shared cache (e.g. the database cache) so the 5 minutes hold for all of them.
 - Tests: `library/test_external.py`, every HTTP call is mocked.

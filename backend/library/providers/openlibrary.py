@@ -21,6 +21,9 @@ COVER = "https://covers.openlibrary.org/b/id/{cover_id}-L.jpg"
 MIN_INTERVAL = 0.34
 SEARCH_FIELDS = "key,title,author_name,first_publish_year,cover_i"
 WORK_KEY = re.compile(r"^/works/(OL[1-9][0-9]{0,9}W)$")
+# Open Library subjects for our genre keys (providers/genres.py); others are tried as they are.
+SUBJECTS = {"comedy": "humor", "science fiction": "science_fiction", "rpg": "role_playing_games"}
+SUBJECT = re.compile(r"^[a-z][a-z_]{1,40}$")
 
 
 def _cover(cover_id) -> str:
@@ -75,6 +78,35 @@ class OpenLibraryProvider(Provider):
             work.release_date = parse_date(docs[0].get("first_publish_year")) or work.release_date
             work.cover_url = work.cover_url or _cover(docs[0].get("cover_i"))
         return work
+
+    def popular(self, media_type: str, genres: list[str]) -> list[ExternalWork] | None:
+        if not genres and media_type != "comic":
+            # Books people are reading now.
+            data = self._get("/trending/daily.json", {"limit": MAX_RESULTS})
+            items = data.get("works") or [] if isinstance(data, dict) else []
+            return [w for w in (self._parse_search(item, media_type) for item in items[:MAX_RESULTS]) if w]
+        if media_type == "comic":
+            subject = "comics"  # Open Library has too few comics of one genre to ask for them
+        else:
+            subject = SUBJECTS.get(genres[0], genres[0].replace(" ", "_"))
+        if not SUBJECT.match(subject):
+            return None
+        # A subject's works come sorted by the number of editions: the well-known ones first.
+        data = self._get(f"/subjects/{subject}.json", {"limit": MAX_RESULTS})
+        items = data.get("works") or [] if isinstance(data, dict) else []
+        results = []
+        for item in items[:MAX_RESULTS]:
+            if not isinstance(item, dict):
+                continue
+            item = {
+                **item,
+                "author_name": [a.get("name") for a in item.get("authors") or [] if isinstance(a, dict)],
+                "cover_i": item.get("cover_id"),
+            }
+            work = self._parse_search(item, media_type)
+            if work:
+                results.append(work)
+        return results
 
     def _parse_search(self, item, media_type: str) -> ExternalWork | None:
         if not isinstance(item, dict):

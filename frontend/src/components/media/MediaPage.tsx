@@ -33,6 +33,7 @@ import {
   progressForNew,
   selectClass,
 } from '@/components/library/constants'
+import { MouseLoader } from '@/components/layout/MouseLoader'
 
 const MUSIC_KIND_LABELS: Record<MusicKind, string> = {
   album: 'Album',
@@ -169,7 +170,7 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia, onOpenFranchise, onO
   if (isLoading) {
     return (
       <div className="rounded-xl border border-[#D5C5B2] bg-[#F3ECE1] p-10 text-center text-sm text-[#7D6149]">
-        Ładowanie szczegółów dzieła...
+        <MouseLoader label="Ładowanie szczegółów dzieła..." />
       </div>
     )
   }
