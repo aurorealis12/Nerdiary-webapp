@@ -20,6 +20,7 @@ import { MEDIA_TYPE_ORDER, selectClass } from '@/components/library/constants'
 import { describeApiError } from '@/utils/apiError'
 import { MouseLoader } from '@/components/layout/MouseLoader'
 import { ExternalResults } from '@/components/browse/ExternalResults'
+import { Mascot } from '@/components/layout/Mascot'
 
 // The server is typo tolerant from 3 characters; shorter text would find too much.
 const MIN_SEARCH_LENGTH = 3
@@ -302,7 +303,10 @@ export const BrowsePage = ({ initialMediaType = null, onSelectMedia }: BrowsePag
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-extrabold tracking-tight text-[#3B2A1E]">Przeglądaj</h1>
+        <h1 className="flex items-center gap-3 text-2xl font-extrabold tracking-tight text-[#3B2A1E]">
+          Przeglądaj
+          {mediaTypes.length === 1 && <Mascot key={mediaTypes[0]} mediaType={mediaTypes[0]} className="h-16 w-auto" />}
+        </h1>
         <Button
           variant="outline"
           size="sm"
