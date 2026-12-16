@@ -22,6 +22,8 @@ COVER = "https://covers.openlibrary.org/b/id/{cover_id}-L.jpg"
 MIN_INTERVAL = 0.34
 SEARCH_FIELDS = "key,title,author_name,first_publish_year,cover_i"
 WORK_KEY = re.compile(r"^/works/(OL[1-9][0-9]{0,9}W)$")
+SERIES_KEY = re.compile(r"^OL[1-9][0-9]{0,9}L$")
+MAX_SERIES = 30
 # Open Library subjects for our genre keys (providers/genres.py); others are tried as they are.
 SUBJECTS = {
     "comedy": "humor",
@@ -45,6 +47,49 @@ class OpenLibraryProvider(Provider):
 
     def _get(self, path: str, params: dict | None = None):
         return http.request_json(f"{API}{path}", params=params, min_interval=MIN_INTERVAL)
+
+    def series(self, external_id: str) -> tuple[str, list[ExternalWork]] | None:
+        found = self._get("/search.json", {"q": f"key:/works/{external_id}", "fields": "series_key,series_name", "limit": 1})
+        docs = found.get("docs") or [] if isinstance(found, dict) else []
+        doc = docs[0] if docs and isinstance(docs[0], dict) else {}
+        keys, names = doc.get("series_key") or [], doc.get("series_name") or []
+        if not keys or not isinstance(keys[0], str) or not SERIES_KEY.match(keys[0]):
+            return None
+        name = clean(names[0]) if names and isinstance(names[0], str) else ""
+        return self._series_books(keys[0], name, "book")
+
+    def collection(self, query: str) -> tuple[str, list[ExternalWork]] | None:
+        text = " ".join(re.sub(r'["\\]', " ", query).split())
+        if not text:
+            return None
+        found = self._get("/search.json", {"q": f'series_name:"{text}"', "fields": "series_key,series_name", "limit": 1})
+        docs = found.get("docs") or [] if isinstance(found, dict) else []
+        doc = docs[0] if docs and isinstance(docs[0], dict) else {}
+        keys, names = doc.get("series_key") or [], doc.get("series_name") or []
+        if not keys or not isinstance(keys[0], str) or not SERIES_KEY.match(keys[0]):
+            return None
+        name = clean(names[0]) if names and isinstance(names[0], str) else text
+        return self._series_books(keys[0], name, "book")
+
+    def _series_books(self, key: str, name: str, media_type: str) -> tuple[str, list[ExternalWork]] | None:
+        data = self._get(
+            "/search.json",
+            {"q": f"series_key:{key}", "fields": f"{SEARCH_FIELDS},series_position", "limit": MAX_SERIES},
+        )
+        docs = [d for d in data.get("docs") or [] if isinstance(d, dict)] if isinstance(data, dict) else []
+
+        def position(doc):
+            text = (doc.get("series_position") or [""])[0]
+            try:
+                return float(text)
+            except (TypeError, ValueError):
+                return None
+
+        # Box sets ("1-7") are not books of the series; books without a number go last, by year.
+        docs = [d for d in docs if "-" not in str((d.get("series_position") or [""])[0])]
+        docs.sort(key=lambda d: (position(d) is None, position(d) or 0, d.get("first_publish_year") or 9999))
+        works = [w for w in (self._parse_search(d, media_type) for d in docs) if w]
+        return (name, works) if name and len(works) > 1 else None
 
     def search(self, query: str, media_type: str) -> list[ExternalWork]:
         data = self._get("/search.json", {"q": query, "fields": SEARCH_FIELDS, "limit": MAX_RESULTS})

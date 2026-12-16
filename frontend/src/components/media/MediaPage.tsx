@@ -59,9 +59,17 @@ interface MediaPageProps {
   onSelectMedia?: (id: number) => void
   onOpenFranchise?: (id: number) => void
   onOpenProfile?: (username: string) => void
+  onOpenUniverse?: (name: string) => void
 }
 
-export const MediaPage = ({ mediaId, onBack, onSelectMedia, onOpenFranchise, onOpenProfile }: MediaPageProps) => {
+export const MediaPage = ({
+  mediaId,
+  onBack,
+  onSelectMedia,
+  onOpenFranchise,
+  onOpenProfile,
+  onOpenUniverse,
+}: MediaPageProps) => {
   const { user } = useAuth()
   const [work, setWork] = useState<Work | null>(null)
   const [similarWorks, setSimilarWorks] = useState<Work[]>([])
@@ -524,6 +532,7 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia, onOpenFranchise, onO
         workId={work.id}
         onSelectMedia={(id) => onSelectMedia?.(id)}
         onOpenFranchise={(id) => onOpenFranchise?.(id)}
+        onOpenUniverse={(name) => onOpenUniverse?.(name)}
       />
 
       {music && music.tracks.length > 0 && (

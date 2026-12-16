@@ -15,6 +15,7 @@ urlpatterns = [
     path("genres/", views.GenreListView.as_view(), name="genre-list"),
     path("genres/browse/", views.GenreBrowseView.as_view(), name="genre-browse"),
     path("external/search/", external_views.ExternalSearchView.as_view(), name="external-search"),
+    path("external/universe/", external_views.ExternalUniverseView.as_view(), name="external-universe"),
     path("external/popular/", external_views.ExternalPopularView.as_view(), name="external-popular"),
     path("external/import/", external_views.ExternalImportView.as_view(), name="external-import"),
     path("reviews/<int:pk>/like/", views.ReviewLikeView.as_view(), name="review-like"),

@@ -100,6 +100,45 @@ class ExternalSearchView(APIView):
         return Response({"source": source, "results": result_data(results)})
 
 
+class ExternalUniverseView(APIView):
+    """A universe found by name in the sources: the header search suggests it, its page shows it."""
+
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "external_search"
+
+    @extend_schema(
+        parameters=[OpenApiParameter("q", str, required=True, description=f"At least {MIN_QUERY} letters")],
+        responses=inline_serializer(
+            "ExternalUniverse",
+            {
+                "found": serializers.BooleanField(),
+                "name": serializers.CharField(),
+                "groups": inline_serializer(
+                    "ExternalUniverseGroup",
+                    {
+                        "media_type": serializers.CharField(),
+                        "name": serializers.CharField(),
+                        "results": ExternalResultSerializer(many=True),
+                    },
+                    many=True,
+                ),
+                "unavailable": serializers.ListField(child=serializers.CharField()),
+            },
+        ),
+    )
+    def get(self, request):
+        query = " ".join(request.query_params.get("q", "").split())
+        if len(query) < MIN_QUERY:
+            return Response({"q": [f"Wpisz co najmniej {MIN_QUERY} znaki."]}, status=status.HTTP_400_BAD_REQUEST)
+        answer = external.universe(query[:MAX_QUERY])
+        groups = [
+            {"media_type": g["media_type"], "name": g["name"], "results": result_data(g["works"])}
+            for g in answer["groups"]
+        ]
+        return Response({**answer, "groups": groups})
+
+
 class ExternalPopularView(APIView):
     """The most popular works at the sources, for "Przeglądaj" before anything is typed."""
 

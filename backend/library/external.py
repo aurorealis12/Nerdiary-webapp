@@ -90,6 +90,111 @@ DEFAULT_POPULAR_TYPES = ("movie", "series", "game", "book")
 POPULAR_PER_TYPE = 4
 
 
+def _cached_series(key: str, source: str, ask) -> tuple[str, list[ExternalWork]] | None:
+    """A (name, works) answer of `ask()`, cached like searches. Raises Unavailable."""
+    cached = cache.get(key)
+    if cached == UNAVAILABLE:
+        raise Unavailable()
+    if cached is not None:
+        if not cached:
+            return None  # cached "no series"
+        return cached["name"], [ExternalWork.from_cache(item) for item in cached["works"]]
+    try:
+        answer = ask()
+    except ProviderDisabled as error:
+        raise Unavailable() from error
+    except ProviderError as error:
+        logger.warning("External series failed (%s): %s", source, error)
+        cache.set(key, UNAVAILABLE, settings.EXTERNAL_FAILURE_CACHE_SECONDS)
+        raise Unavailable() from error
+    stored = {"name": answer[0], "works": [w.to_cache() for w in answer[1]]} if answer else {}
+    cache.set(key, stored, settings.EXTERNAL_SEARCH_CACHE_SECONDS)
+    return answer
+
+
+def series(source: str, external_id: str) -> tuple[str, list[ExternalWork]] | None:
+    """The series of an imported work at its source (TMDB film collections, IGDB game series)."""
+    provider = _provider(source)
+    if not provider.valid_id(external_id):
+        return None
+    return _cached_series(_key("series", source, external_id), source, lambda: provider.series(external_id))
+
+
+def collection(source: str, query: str) -> tuple[str, list[ExternalWork]] | None:
+    """A series at the source found by its name."""
+    provider = _provider(source)
+    return _cached_series(_key("collection", source, query.lower()), source, lambda: provider.collection(query))
+
+
+# A universe found by name: the series of TMDB and IGDB, then works of other kinds by the same name.
+UNIVERSE_BOOKS = 8
+UNIVERSE_SERIES = 4
+
+
+def universe(query: str) -> dict:
+    """What the sources know about a universe of that name ("Wiedźmin", "Gwiezdne wojny").
+
+    `found` is true only when TMDB or IGDB has a series of that name: then the other groups (series and
+    books by the same name) are worth showing as one universe. Sources that fail are listed.
+    """
+    from .providers import SOURCE_BY_TYPE
+
+    def films():
+        return "movie", collection("tmdb", query)
+
+    def games():
+        return "game", collection("igdb", query)
+
+    def tv():
+        return "series", ("", search(SOURCE_BY_TYPE["series"], query, "series")[:UNIVERSE_SERIES])
+
+    def books():
+        # A book series of that name, else books whose title has the name.
+        return "book", collection("openlibrary", query) or ("", search(SOURCE_BY_TYPE["book"], query, "book")[:UNIVERSE_BOOKS])
+
+    def one(task):
+        try:
+            return task(), None
+        except Unavailable:
+            return None, task.__name__
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        answers = list(pool.map(one, (films, games, tv, books)))
+    names = {"films": "tmdb", "games": "igdb", "tv": "tmdb", "books": "openlibrary"}
+    groups, unavailable = [], set()
+    for answer, failed in answers:
+        if failed:
+            unavailable.add(names[failed])
+            continue
+        media_type, found = answer
+        if found and found[1]:
+            groups.append({"media_type": media_type, "name": found[0], "works": found[1]})
+    # "Wiedźmin" finds the game series "The Witcher": its name may be the book series' name too.
+    book_group = next((g for g in groups if g["media_type"] == "book"), None)
+    if not (book_group and book_group["name"]):
+        for name in dict.fromkeys(g["name"] for g in groups if g["name"] and g["media_type"] != "book"):
+            try:
+                found = collection("openlibrary", name)
+            except Unavailable:
+                unavailable.add("openlibrary")
+                break
+            if found:
+                groups = [g for g in groups if g["media_type"] != "book"]
+                groups.append({"media_type": "book", "name": found[0], "works": found[1]})
+                break
+    order = {"movie": 0, "series": 1, "game": 2, "book": 3}
+    groups.sort(key=lambda g: order.get(g["media_type"], 9))
+    has_series = any(g["name"] for g in groups)
+    film_series = next((g["name"] for g in groups if g["media_type"] == "movie" and g["name"]), "")
+    return {
+        "found": has_series,
+        # The Polish name of a film series when there is one, else what was searched.
+        "name": film_series or query.strip()[:1].upper() + query.strip()[1:],
+        "groups": groups if has_series else [],
+        "unavailable": sorted(unavailable),
+    }
+
+
 def by_creator(media_type: str, name: str) -> list[ExternalWork]:
     """Other works of a creator at the source of the media type. Raises Unavailable."""
     from .providers import SOURCE_BY_TYPE

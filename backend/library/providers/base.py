@@ -81,6 +81,14 @@ class Provider:
         """Everything about one work, including the description. Raises NotFound."""
         raise NotImplementedError
 
+    def series(self, external_id: str) -> tuple[str, list[ExternalWork]] | None:
+        """The series the work belongs to at the source: (its name, its works in order), or None."""
+        return None
+
+    def collection(self, query: str) -> tuple[str, list[ExternalWork]] | None:
+        """A series found by its name, like series(); None when the source has none of that name."""
+        return None
+
     def by_creator(self, name: str, media_type: str) -> list[ExternalWork]:
         """Other works of a creator (author, director, band, studio), the best known first."""
         return []

@@ -420,6 +420,39 @@ class WorkViewSet(viewsets.ModelViewSet):
             "unavailable": unavailable,
         })
 
+    @extend_schema(
+        responses=inline_serializer(
+            "WorkSeries",
+            {
+                "name": serializers.CharField(allow_null=True),
+                "source": serializers.CharField(allow_null=True),
+                "results": ExternalResultSerializer(many=True),
+                "unavailable": serializers.BooleanField(),
+            },
+        )
+    )
+    @action(
+        detail=True, url_path="series", url_name="series", permission_classes=[IsAuthenticated],
+        throttle_classes=[ExternalLiveThrottle],
+    )
+    def series(self, request, pk=None):
+        """The series of an imported work at its source (TMDB film collections, IGDB game series), in order.
+
+        For works with no series in our catalogue: nobody has to put it together by hand.
+        """
+        work = self.get_object()
+        empty = {"name": None, "source": None, "results": [], "unavailable": False}
+        if not work.external_source:
+            return Response(empty)
+        try:
+            found = external.series(work.external_source, work.external_id)
+        except external.Unavailable:
+            return Response({**empty, "unavailable": True})
+        if not found or len(found[1]) < 2:
+            return Response(empty)  # a "series" of this work alone says nothing
+        name, works = found
+        return Response({"name": name, "source": work.external_source, "results": result_data(works), "unavailable": False})
+
     @extend_schema(responses=FriendEntrySerializer(many=True))
     @action(detail=True, url_path="friends", url_name="friends", permission_classes=[IsAuthenticated])
     def friends(self, request, pk=None):

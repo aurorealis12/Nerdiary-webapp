@@ -853,3 +853,195 @@ class WorkByCreatorTests(ExternalTestCase):
         data = self.by_creator(self.dune).data
         self.assertTrue(data["unavailable"])
         self.assertEqual(len(data["works"]), 2)
+
+
+TMDB_COLLECTION = {"id": 726871, "name": "Diuna – Kolekcja", "parts": [
+    {"id": 3, "title": "Diuna: Część trzecia", "release_date": ""},
+    {"id": 438631, "title": "Diuna", "release_date": "2021-09-15"},
+    {"id": 693134, "title": "Diuna: Część druga", "release_date": "2024-02-27"},
+]}
+
+
+def igdb_router(searched=(), other_names=(), groups=None, games=(IGDB_GAME,)):
+    """IGDB answers by the endpoint and the query text."""
+    def games_answer(url, kwargs):
+        body = kwargs["data"].decode()
+        if body.startswith("search"):
+            return list(searched)
+        if "collections.name" in body:
+            return [groups] if groups else []
+        return list(games)
+    return [
+        ("id.twitch.tv", {"access_token": "t", "expires_in": 5000000}),
+        ("/v4/alternative_names", list(other_names)),
+        ("/v4/games", games_answer),
+    ]
+
+
+@override_settings(TMDB_API_KEY=TMDB_KEY, IGDB_CLIENT_ID="client", IGDB_CLIENT_SECRET="secret")
+class SeriesProviderTests(ExternalTestCase):
+    def test_tmdb_film_collection_in_order(self):
+        fake = fake_http(self, [("/movie/438631", {"belongs_to_collection": {"id": 726871}}),
+                                ("/collection/726871", TMDB_COLLECTION)])
+        name, works = TMDBProvider().series("movie:438631")
+        self.assertEqual(name, "Diuna")  # without "– Kolekcja"
+        self.assertEqual([w.external_id for w in works], ["movie:438631", "movie:693134", "movie:3"])  # unreleased last
+        self.assertEqual(len(fake.calls), 2)
+
+    def test_tmdb_no_collection_and_no_series_for_tv(self):
+        fake_http(self, [("/movie/1", {"belongs_to_collection": None})])
+        self.assertIsNone(TMDBProvider().series("movie:1"))
+        self.assertIsNone(TMDBProvider().series("tv:1396"))
+
+    def test_tmdb_collection_by_name_must_match(self):
+        fake_http(self, [("/search/collection", {"results": [{"id": 1, "name": "Coś innego"}, {"id": 726871, "name": "Diuna – Kolekcja"}]}),
+                         ("/collection/726871", TMDB_COLLECTION)])
+        self.assertEqual(TMDBProvider().collection("diuna")[0], "Diuna")
+        fake_http(self, [("/search/collection", {"results": [{"id": 1, "name": "Coś innego"}]})])
+        self.assertIsNone(TMDBProvider().collection("diuna"))
+
+    def test_igdb_series_main_games_in_order(self):
+        fake = fake_http(self, igdb_router(groups={"id": 1942, "collections": [{"id": 62, "name": "The Witcher"}]}))
+        name, works = IGDBProvider().series("1942")
+        self.assertEqual((name, [w.external_id for w in works]), ("The Witcher", ["1942"]))
+        body = [kw["data"].decode() for url, kw in fake.calls if url.endswith("/games")][-1]
+        self.assertIn("where collections = (62) & parent_game = null & version_parent = null; sort first_release_date asc;", body)
+
+    def test_igdb_collection_by_title(self):
+        fake = fake_http(self, igdb_router(
+            searched=[{"id": 7, "name": "Other game"}, {"id": 1942, "name": "The Witcher 3"}],
+            groups={"id": 1942, "franchises": [{"id": 452, "name": "The Witcher"}]},
+        ))
+        name, _ = IGDBProvider().collection("witcher")
+        self.assertEqual(name, "The Witcher")
+        bodies = [kw["data"].decode() for url, kw in fake.calls if url.endswith("/games")]
+        self.assertIn("where id = 1942;", bodies[1])  # the game whose title matches, not the first one
+        self.assertIn("where franchises = (452)", bodies[2])
+        self.assertIn("sort total_rating_count desc;", bodies[2])
+
+    def test_igdb_collection_by_polish_title_starting_with_the_name(self):
+        fake_http(self, igdb_router(
+            other_names=[{"game": 5, "name": "LEGO Wiedźmin"}, {"game": 1942, "name": "Wiedźmin 3: Dziki Gon"}],
+            groups={"id": 1942, "franchises": [{"id": 452, "name": "The Witcher"}]},
+        ))
+        self.assertEqual(IGDBProvider().collection("Wiedźmin")[0], "The Witcher")
+
+    def test_igdb_no_match(self):
+        fake_http(self, igdb_router(searched=[{"id": 7, "name": "Other"}], other_names=[{"game": 5, "name": "Lalkarz"}]))
+        self.assertIsNone(IGDBProvider().collection("lalka"))
+
+
+@override_settings(TMDB_API_KEY=TMDB_KEY, IGDB_CLIENT_ID="client", IGDB_CLIENT_SECRET="secret")
+class UniverseTests(ExternalTestCase):
+    def routes(self, collections=True):
+        return [
+            ("/search/collection", {"results": [{"id": 726871, "name": "Diuna – Kolekcja"}] if collections else []}),
+            ("/collection/726871", TMDB_COLLECTION),
+            ("/search/tv", {"results": [{"id": 5, "name": "Diuna: Proroctwo", "first_air_date": "2024-11-17"}]}),
+            ("openlibrary.org/search.json", {"docs": [{"key": "/works/OL9W", "title": "Diuna", "author_name": ["Frank Herbert"]}]}),
+            *igdb_router(),
+        ]
+
+    def universe(self, q):
+        return self.client.get(reverse("external-universe"), {"q": q})
+
+    def test_found_by_a_film_series(self):
+        work = Work.objects.create(title="Diuna", media_type="movie", external_source="tmdb", external_id="movie:438631")
+        fake_http(self, self.routes())
+        data = self.universe("diuna").data
+        self.assertTrue(data["found"])
+        self.assertEqual(data["name"], "Diuna")
+        groups = {g["media_type"]: g for g in data["groups"]}
+        self.assertEqual(sorted(groups), ["book", "movie", "series"])  # no game series of that name
+        self.assertEqual(groups["movie"]["name"], "Diuna")
+        self.assertEqual(groups["movie"]["results"][0]["work_id"], work.id)
+        self.assertEqual(groups["book"]["results"][0]["title"], "Diuna")
+
+    def test_not_a_universe_without_a_series(self):
+        fake_http(self, self.routes(collections=False))
+        data = self.universe("diuna").data
+        self.assertEqual((data["found"], data["groups"]), (False, []))
+
+    def test_needs_login_and_three_letters(self):
+        self.assertEqual(self.universe("di").status_code, 400)
+        self.client.force_authenticate(None)
+        self.assertEqual(self.universe("diuna").status_code, 403)
+
+    def test_work_series(self):
+        dune = Work.objects.create(title="Diuna", media_type="movie", external_source="tmdb", external_id="movie:438631")
+        own = Work.objects.create(title="Moje", media_type="movie")
+        fake_http(self, [("/movie/438631", {"belongs_to_collection": {"id": 726871}}), ("/collection/726871", TMDB_COLLECTION)])
+        data = self.client.get(reverse("work-series", args=[dune.id])).data
+        self.assertEqual((data["name"], data["source"]), ("Diuna", "tmdb"))
+        self.assertEqual([r["work_id"] for r in data["results"]], [dune.id, None, None])
+        self.assertEqual(self.client.get(reverse("work-series", args=[own.id])).data["name"], None)
+
+    @override_settings(TMDB_API_KEY="")
+    def test_work_series_source_off(self):
+        dune = Work.objects.create(title="Diuna", media_type="movie", external_source="tmdb", external_id="movie:438631")
+        self.assertTrue(self.client.get(reverse("work-series", args=[dune.id])).data["unavailable"])
+
+
+class OpenLibrarySeriesTests(ExternalTestCase):
+    BOOKS = {"docs": [
+        {"key": "/works/OL3W", "title": "Czas pogardy", "series_position": ["2"], "first_publish_year": 1995},
+        {"key": "/works/OL9W", "title": "Saga 1-5", "series_position": ["1-5"]},
+        {"key": "/works/OL1W", "title": "Ostatnie życzenie", "series_position": ["0.5"], "first_publish_year": 1993},
+        {"key": "/works/OL7W", "title": "Sezon burz", "series_position": [""], "first_publish_year": 2013},
+        {"key": "/works/OL2W", "title": "Krew elfów", "series_position": ["1"], "first_publish_year": 1994},
+    ]}
+
+    def answer(self, url, kwargs):
+        q = kwargs["params"]["q"]
+        if q.startswith("key:"):
+            return {"docs": [{"series_key": ["OL329475L"], "series_name": ["The Witcher"]}]}
+        if q.startswith("series_name:"):
+            return {"docs": [{"series_key": ["OL329475L"], "series_name": ["The Witcher"]}]}
+        self.assertEqual(q, "series_key:OL329475L")
+        return self.BOOKS
+
+    def test_series_of_a_book_in_order_without_box_sets(self):
+        fake_http(self, [("/search.json", self.answer)])
+        name, works = OpenLibraryProvider().series("OL2W")
+        self.assertEqual(name, "The Witcher")
+        self.assertEqual([w.title for w in works], ["Ostatnie życzenie", "Krew elfów", "Czas pogardy", "Sezon burz"])
+
+    def test_no_series(self):
+        fake_http(self, [("/search.json", {"docs": [{}]})])
+        self.assertIsNone(OpenLibraryProvider().series("OL2W"))
+        fake_http(self, [("/search.json", {"docs": [{"series_key": ["bad key"]}]})])
+        self.assertIsNone(OpenLibraryProvider().series("OL2W"))
+
+    def test_series_by_name(self):
+        fake = fake_http(self, [("/search.json", self.answer)])
+        self.assertEqual(OpenLibraryProvider().collection('The "Witcher"')[0], "The Witcher")
+        self.assertEqual(fake.calls[0][1]["params"]["q"], 'series_name:"The Witcher"')
+
+
+@override_settings(TMDB_API_KEY=TMDB_KEY, IGDB_CLIENT_ID="client", IGDB_CLIENT_SECRET="secret")
+class UniverseBooksTests(ExternalTestCase):
+    def test_books_found_by_the_game_series_name(self):
+        def books(url, kwargs):
+            q = kwargs["params"]["q"]
+            if q == 'series_name:"Wiedźmin"':
+                return {"docs": []}
+            if q == 'series_name:"The Witcher"':
+                return {"docs": [{"series_key": ["OL329475L"], "series_name": ["The Witcher"]}]}
+            if q.startswith("series_key:"):
+                return OpenLibrarySeriesTests.BOOKS
+            return {"docs": [{"key": "/works/OL8W", "title": "Wiedźmin – album"}]}
+
+        fake_http(self, [
+            ("/search/collection", {"results": []}),
+            ("/search/tv", {"results": []}),
+            ("openlibrary.org/search.json", books),
+            *igdb_router(
+                other_names=[{"game": 1942, "name": "Wiedźmin 3: Dziki Gon"}],
+                groups={"id": 1942, "franchises": [{"id": 452, "name": "The Witcher"}]},
+            ),
+        ])
+        data = self.client.get(reverse("external-universe"), {"q": "Wiedźmin"}).data
+        groups = {g["media_type"]: g for g in data["groups"]}
+        self.assertEqual([g["media_type"] for g in data["groups"]], ["game", "book"])
+        self.assertEqual(groups["book"]["name"], "The Witcher")
+        self.assertEqual(groups["book"]["results"][0]["title"], "Ostatnie życzenie")

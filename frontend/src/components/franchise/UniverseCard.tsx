@@ -5,15 +5,17 @@ import { worksApi, type WorkUniverse } from '@/api/works'
 import { useAuth } from '@/contexts/AuthContext'
 import { CollectionStrip } from './CollectionStrip'
 import { UniverseExternal } from './UniverseExternal'
+import { ExternalSeries } from './ExternalSeries'
 
 interface UniverseCardProps {
   workId: number
   onSelectMedia: (id: number) => void
   onOpenFranchise: (id: number) => void
+  onOpenUniverse: (name: string) => void
 }
 
 // "From this universe" on the work page. Nothing is shown for a work without a series.
-export const UniverseCard = ({ workId, onSelectMedia, onOpenFranchise }: UniverseCardProps) => {
+export const UniverseCard = ({ workId, onSelectMedia, onOpenFranchise, onOpenUniverse }: UniverseCardProps) => {
   const { user } = useAuth()
   const [universe, setUniverse] = useState<WorkUniverse | null>(null)
 
@@ -33,7 +35,11 @@ export const UniverseCard = ({ workId, onSelectMedia, onOpenFranchise }: Univers
     }
   }, [workId])
 
-  if (!universe || (universe.franchises.length === 0 && universe.collections.length === 0)) return null
+  if (!universe) return null
+  if (universe.franchises.length === 0 && universe.collections.length === 0) {
+    // Nothing set up here: the source may still know the work's series.
+    return user ? <ExternalSeries workId={workId} onSelectMedia={onSelectMedia} onOpenUniverse={onOpenUniverse} /> : null
+  }
 
   return (
     <Card className="border-[#D5C5B2] bg-[#F3ECE1] text-[#3B2A1E] shadow-xs">

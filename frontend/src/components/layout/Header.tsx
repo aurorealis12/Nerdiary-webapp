@@ -54,9 +54,10 @@ interface HeaderProps {
   onBrowseClick?: (mediaType: MediaType | null) => void;
   onSelectMedia?: (id: number) => void;
   onSelectFranchise?: (id: number) => void;
+  onOpenUniverse?: (name: string) => void;
 }
 
-export const Header = ({ onHomeClick, onProfileClick, onLibraryClick, onInboxClick, onFriendsClick, onCommunityClick, onBrowseClick, onSelectMedia, onSelectFranchise }: HeaderProps) => {
+export const Header = ({ onHomeClick, onProfileClick, onLibraryClick, onInboxClick, onFriendsClick, onCommunityClick, onBrowseClick, onSelectMedia, onSelectFranchise, onOpenUniverse }: HeaderProps) => {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authDefaultTab, setAuthDefaultTab] = useState<"login" | "register">("login");
 
@@ -102,6 +103,7 @@ export const Header = ({ onHomeClick, onProfileClick, onLibraryClick, onInboxCli
           <SearchBox
             onSelectMedia={(id) => onSelectMedia?.(id)}
             onSelectFranchise={(id) => onSelectFranchise?.(id)}
+            onOpenUniverse={(name) => onOpenUniverse?.(name)}
           />
         </div>
 

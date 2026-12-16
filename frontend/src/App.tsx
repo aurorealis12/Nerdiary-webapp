@@ -9,6 +9,7 @@ import { ResetPasswordPage } from '@/components/layout/ResetPasswordPage'
 import { ProfilePage } from '@/components/profile/ProfilePage'
 import { LibraryPage } from '@/components/library/LibraryPage'
 import { FranchisePage } from '@/components/franchise/FranchisePage'
+import { ExternalUniversePage } from '@/components/franchise/ExternalUniversePage'
 import { BrowsePage } from '@/components/browse/BrowsePage'
 import { InboxPage } from '@/components/social/InboxPage'
 import { FriendsPage } from '@/components/social/FriendsPage'
@@ -33,6 +34,8 @@ const AppContent = () => {
   // The status section the library opens on; null is the whole library.
   const [libraryStatus, setLibraryStatus] = useState<LibraryStatus | null>(null)
   const [franchiseId, setFranchiseId] = useState<number | null>(null)
+  // A universe put together from the internet by its name ("Wiedźmin").
+  const [universeQuery, setUniverseQuery] = useState<string | null>(null)
   // The browse page; `visit` remounts it, so a link in the header starts with fresh filters.
   const [browse, setBrowse] = useState<{ mediaType: MediaType | null; visit: number } | null>(null)
   const [inboxOpen, setInboxOpen] = useState(false)
@@ -55,6 +58,7 @@ const AppContent = () => {
     setProfileUsername(null)
     setLibraryOpen(false)
     setFranchiseId(null)
+    setUniverseQuery(null)
     setBrowse(null)
     setInboxOpen(false)
     setFriendsOpen(false)
@@ -114,6 +118,10 @@ const AppContent = () => {
           setSelectedMediaId(null)
           setFranchiseId(id)
         }}
+        onOpenUniverse={(name) => {
+          closePages()
+          setUniverseQuery(name)
+        }}
       />
 
       <main className="flex-1 overflow-y-auto pt-6">
@@ -136,6 +144,16 @@ const AppContent = () => {
                 setSelectedMediaId(null)
                 setFranchiseId(id)
               }}
+              onOpenUniverse={(name) => {
+                setSelectedMediaId(null)
+                setUniverseQuery(name)
+              }}
+            />
+          ) : universeQuery !== null && user ? (
+            <ExternalUniversePage
+              query={universeQuery}
+              onBack={() => setUniverseQuery(null)}
+              onSelectMedia={(id) => setSelectedMediaId(id)}
             />
           ) : franchiseId !== null ? (
             <FranchisePage

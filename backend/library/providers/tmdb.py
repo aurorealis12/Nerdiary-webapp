@@ -28,6 +28,8 @@ POSTER_PATH = re.compile(r"^/[A-Za-z0-9_-]+\.(jpg|jpeg|png|webp)$")
 # TMDB ids are separate for films and series, so ours says which one: "movie:550", "tv:1399".
 KIND_BY_TYPE = {"movie": "movie", "series": "tv"}
 TYPE_BY_KIND = {kind: media_type for media_type, kind in KIND_BY_TYPE.items()}
+# "Diuna – Kolekcja", "Star Wars Collection": the name without the word "collection".
+COLLECTION_SUFFIX = re.compile(r"\s*[-–]?\s*(kolekcja|collection)\s*$", re.IGNORECASE)
 # TMDB TV genres: News, Reality, Soap, Talk.
 TV_GENRES_LEFT_OUT = (10763, 10764, 10766, 10767)
 
@@ -76,6 +78,34 @@ class TMDBProvider(Provider):
             english = self._get(f"/{kind}/{tmdb_id}", {"language": "en-US"})
             work.description = clean_text(english.get("overview"))
         return work
+
+    def series(self, external_id: str) -> tuple[str, list[ExternalWork]] | None:
+        kind, tmdb_id = external_id.split(":")
+        if kind != "movie":
+            return None  # TMDB groups films only
+        data = self._get(f"/movie/{tmdb_id}", {"language": LANGUAGE})
+        found = data.get("belongs_to_collection") if isinstance(data, dict) else None
+        if not isinstance(found, dict) or not isinstance(found.get("id"), int):
+            return None
+        return self._collection(found["id"])
+
+    def collection(self, query: str) -> tuple[str, list[ExternalWork]] | None:
+        data = self._get("/search/collection", {"query": query, "language": LANGUAGE, "include_adult": "false"})
+        wanted = genre_names.normalize(query)
+        for item in data.get("results") or []:
+            if isinstance(item, dict) and isinstance(item.get("id"), int) and wanted in genre_names.normalize(
+                str(item.get("name") or "")
+            ):
+                return self._collection(item["id"])
+        return None
+
+    def _collection(self, collection_id: int) -> tuple[str, list[ExternalWork]] | None:
+        data = self._get(f"/collection/{int(collection_id)}", {"language": LANGUAGE})
+        name = COLLECTION_SUFFIX.sub("", clean(data.get("name")) or "") if isinstance(data, dict) else ""
+        parts = [p for p in data.get("parts") or [] if isinstance(p, dict)] if isinstance(data, dict) else []
+        parts.sort(key=lambda part: part.get("release_date") or "9999")  # not released yet: last
+        works = [w for w in (self._parse("movie", part) for part in parts[:30]) if w]
+        return (name, works) if name and works else None
 
     def by_creator(self, name: str, media_type: str) -> list[ExternalWork]:
         people = self._get("/search/person", {"query": name, "language": LANGUAGE, "include_adult": "false"})
