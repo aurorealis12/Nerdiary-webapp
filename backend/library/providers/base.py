@@ -81,6 +81,10 @@ class Provider:
         """Everything about one work, including the description. Raises NotFound."""
         raise NotImplementedError
 
+    def by_creator(self, name: str, media_type: str) -> list[ExternalWork]:
+        """Other works of a creator (author, director, band, studio), the best known first."""
+        return []
+
     def popular(self, media_type: str, genres: list[str]) -> list[ExternalWork] | None:
         """The most popular works, of the given genres (keys from genres.py) when there are any.
 

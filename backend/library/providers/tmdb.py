@@ -77,6 +77,35 @@ class TMDBProvider(Provider):
             work.description = clean_text(english.get("overview"))
         return work
 
+    def by_creator(self, name: str, media_type: str) -> list[ExternalWork]:
+        people = self._get("/search/person", {"query": name, "language": LANGUAGE, "include_adult": "false"})
+        wanted = genre_names.normalize(name)
+        person = next(
+            (p for p in people.get("results") or []
+             if isinstance(p, dict) and isinstance(p.get("id"), int)
+             and genre_names.normalize(str(p.get("name") or "")) == wanted),
+            None,
+        )
+        if person is None:
+            return []
+        credits = self._get(f"/person/{person['id']}/combined_credits", {"language": LANGUAGE})
+        # The roles we store as creators: directors of films, creators of series.
+        crew = [
+            item for item in credits.get("crew") or []
+            if isinstance(item, dict) and item.get("job") in ("Director", "Creator")
+            and item.get("media_type") in TYPE_BY_KIND
+        ]
+        crew.sort(key=lambda item: -(item.get("vote_count") or 0))
+        results, seen = [], set()
+        for item in crew:
+            work = self._parse(item["media_type"], item)
+            if work and work.external_id not in seen:
+                seen.add(work.external_id)
+                results.append(work)
+            if len(results) >= MAX_RESULTS:
+                break
+        return results
+
     def _genres(self, kind: str) -> list[tuple[int, str]]:
         """TMDB's genre list (Polish and English names), kept for a day."""
         cache_key = f"external:tmdb:genres:{kind}"

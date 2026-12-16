@@ -39,6 +39,8 @@ Lists have 20 items per page: `{"count", "next", "previous", "results"}`. Use `?
 - `status`: `planned`, `in_progress`, `completed`, `dropped`
 - `ownership`: `owned`, `borrowed`, `wishlist`, `subscription` or `""` (not set). It is separate from `status`
 - `rating`: 1-5 or `null`
+- `rating`, `review` and `finished_on` can be sent only with the status `completed` or `dropped`
+  (400 otherwise). Entries that already had them keep them until they are edited.
 - `progress`: 0-100, default 0
 - `cover`: image URL or `null`. Show a placeholder for `null`.
 
@@ -138,6 +140,12 @@ series of this work that are not a part of any franchise. Both are empty for a w
 A review is the `review` text of a library entry, so it is written with `PATCH /api/library/{id}/`
 (or when adding the work). Everyone who is logged in can read it.
 
+- `GET /api/works/{id}/by-creator/` (everyone; external part logged in): other works of the work's
+  first main creator (author, director, artist, developer): `{creator, works, external, unavailable}`.
+  `works` are catalogue works (and your own) newest first, at most 12; `external` comes from the source of
+  the media type (TMDB director's films and creator's series by votes, IGDB studio's games by ratings,
+  Open Library author's books by editions, MusicBrainz artist's albums newest first, without live albums
+  and compilations), without this work and the works already in `works` (same source id or title).
 - `GET /api/works/{id}/reviews/?ordering=popular|new` (paginated, logged in): entries of that work
   with a non-empty review. Fields: `id` (the entry), `user` (`id`, `username`, `avatar`), `rating`,
   `review`, `added_at`, `like_count`, `liked` (did you like it), `is_mine`. `popular` (default)

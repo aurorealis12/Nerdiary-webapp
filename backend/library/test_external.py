@@ -12,7 +12,7 @@ from django.test import SimpleTestCase, override_settings
 from django.urls import reverse
 from rest_framework.test import APITestCase
 
-from .models import Credit, Genre, MusicDetails, Work
+from .models import Credit, Genre, MusicDetails, Person, Work
 from .providers import NotFound, ProviderError, http
 from .providers.igdb import TOKEN_CACHE_KEY, IGDBProvider, apicalypse_text
 from .providers.musicbrainz import MusicBrainzProvider, lucene_text
@@ -379,7 +379,9 @@ class IGDBTests(ExternalTestCase):
         self.assertEqual(result["creators"], ["CD Projekt RED"])  # developers only
         self.assertEqual(result["cover"], "https://images.igdb.com/igdb/image/upload/t_cover_big/co1wyy.jpg")
         self.assertEqual(result["source_url"], "https://www.igdb.com/games/the-witcher-3-wild-hunt")
-        token_call, query_call = fake.calls
+        # One result only: the titles in other languages are asked too (third call).
+        token_call, query_call, other_names = fake.calls
+        self.assertTrue(other_names[0].endswith("/alternative_names"))
         self.assertEqual(token_call[1]["params"]["grant_type"], "client_credentials")
         self.assertEqual(query_call[1]["headers"]["Authorization"], "Bearer token1")
         self.assertEqual(query_call[1]["headers"]["Client-ID"], "client")
@@ -550,7 +552,8 @@ class SearchAllTests(ExternalTestCase):
         self.assertEqual(by_type["game"], ["1942"])
         self.assertEqual(by_type["book"], ["OL2852373W", "OL5W"])
         self.assertEqual(by_type["music"], [MBID])
-        self.assertEqual(len([url for url in fake.urls() if "api.igdb.com" in url]), 1)
+        # The search, then the other-language titles (fewer than 5 results).
+        self.assertEqual(len([url for url in fake.urls() if "api.igdb.com" in url]), 2)
 
     def test_a_source_that_is_down_is_skipped(self):
         fake_http(self, self.routes(ProviderError("HTTP 500", status=500)))
@@ -726,3 +729,127 @@ class GenreBrowseTests(APITestCase):
     def test_without_a_type_every_genre_once(self):
         names = list(self.genres())
         self.assertEqual(len(names), len({genres.key(n) for n in names}))
+
+
+@override_settings(TMDB_API_KEY=TMDB_KEY, IGDB_CLIENT_ID="client", IGDB_CLIENT_SECRET="secret")
+class ByCreatorProviderTests(ExternalTestCase):
+    TWITCH = ("id.twitch.tv", {"access_token": "t", "expires_in": 5000000})
+
+    def test_tmdb_directors_films_by_votes(self):
+        fake = fake_http(self, [
+            ("/search/person", {"results": [{"id": 9, "name": "Denis Villeneuve"}, {"id": 10, "name": "Other"}]}),
+            ("/person/9/combined_credits", {"crew": [
+                {"id": 1, "media_type": "movie", "title": "Sicario", "job": "Director", "vote_count": 10},
+                {"id": 2, "media_type": "movie", "title": "Diuna", "job": "Director", "vote_count": 99},
+                {"id": 3, "media_type": "movie", "title": "Produced only", "job": "Producer", "vote_count": 500},
+                {"id": 4, "media_type": "tv", "name": "A series", "job": "Creator", "vote_count": 5},
+            ]}),
+        ])
+        results = TMDBProvider().by_creator("Denis Villeneuve", "movie")
+        self.assertEqual([r.external_id for r in results], ["movie:2", "movie:1", "tv:4"])
+        self.assertIn("/person/9/combined_credits", fake.urls()[1])
+
+    def test_tmdb_unknown_person(self):
+        fake_http(self, [("/search/person", {"results": [{"id": 9, "name": "Somebody Else"}]})])
+        self.assertEqual(TMDBProvider().by_creator("Denis Villeneuve", "movie"), [])
+
+    def test_igdb_studio_games_by_ratings(self):
+        fake = fake_http(self, [
+            self.TWITCH,
+            ("/v4/companies", [{"id": 401, "developed": [1942, 7]}]),
+            ("/v4/games", [IGDB_GAME]),
+        ])
+        results = IGDBProvider().by_creator('CD "Projekt"; RED', "game")
+        self.assertEqual([r.external_id for r in results], ["1942"])
+        company = next(kw["data"].decode() for url, kw in fake.calls if url.endswith("/companies"))
+        self.assertIn('where name = "CD Projekt RED";', company)
+        games = next(kw["data"].decode() for url, kw in fake.calls if url.endswith("/games"))
+        self.assertIn("where id = (1942,7); sort total_rating_count desc;", games)
+
+    def test_igdb_polish_titles(self):
+        fake = fake_http(self, [
+            self.TWITCH,
+            ("/v4/alternative_names", [{"id": 5, "game": 1942}, {"id": 6, "game": 1942}]),
+            ("/v4/games", lambda url, kw: [] if kw["data"].startswith(b"search") else [IGDB_GAME]),
+        ])
+        results = IGDBProvider().search("Wiedźmin", "game")
+        self.assertEqual([r.title for r in results], ["The Witcher 3: Wild Hunt"])
+        names = next(kw["data"].decode() for url, kw in fake.calls if url.endswith("/alternative_names"))
+        self.assertIn('where name ~ *"Wiedźmin"*;', names)
+
+    def test_open_library_author_with_the_same_name_only(self):
+        fake = fake_http(self, [("/search.json", {"docs": [
+            {"key": "/works/OL1W", "title": "Krew elfów", "author_name": ["Andrzej Sapkowski"]},
+            {"key": "/works/OL2W", "title": "Someone else", "author_name": ["Andrzej Sapkowsky Jr"]},
+        ]})])
+        results = OpenLibraryProvider().by_creator("Andrzej Sapkowski", "book")
+        self.assertEqual([r.external_id for r in results], ["OL1W"])
+        params = fake.calls[0][1]["params"]
+        self.assertEqual((params["author"], params["sort"]), ("Andrzej Sapkowski", "editions"))
+
+    def test_musicbrainz_studio_albums_newest_first(self):
+        def group(gid, title, date, artist="Darkthrone", secondary=()):
+            return {"id": gid, "title": title, "first-release-date": date, "primary-type": "Album",
+                    "secondary-types": list(secondary), "artist-credit": [{"name": artist}]}
+        ids = [f"b1392450-e666-3926-a536-22c65f83443{n}" for n in range(5)]
+        fake = fake_http(self, [("release-group", {"release-groups": [
+            group(ids[0], "Old", "1992-03-02"),
+            group(ids[1], "New", "2010-01-01"),
+            group(ids[2], "Best of", "2000-01-01", secondary=["Compilation"]),
+            group(ids[3], "Other band", "2005-01-01", artist="Darkthrone Tribute"),
+        ]})])
+        results = MusicBrainzProvider().by_creator("Darkthrone", "music")
+        self.assertEqual([r.title for r in results], ["New", "Old"])
+        self.assertIn('artist:"Darkthrone" AND primarytype:album', fake.calls[0][1]["params"]["query"])
+
+
+@override_settings(TMDB_API_KEY=TMDB_KEY)
+class WorkByCreatorTests(ExternalTestCase):
+    def setUp(self):
+        super().setUp()
+        self.villeneuve = Person.objects.create(first_name="Denis", last_name="Villeneuve")
+        self.dune = Work.objects.create(
+            title="Diuna", media_type="movie", external_source="tmdb", external_id="movie:438631"
+        )
+        self.sicario = Work.objects.create(title="Sicario", media_type="movie")
+        self.mine = Work.objects.create(title="Mój film", media_type="movie", created_by=self.alice)
+        bob = User.objects.create_user("bob", "bob@example.com", "x")
+        self.bobs = Work.objects.create(title="Film Boba", media_type="movie", created_by=bob)
+        for work in (self.dune, self.sicario, self.mine, self.bobs):
+            Credit.objects.create(work=work, person=self.villeneuve, role="director")
+        Credit.objects.create(work=self.sicario, person=Person.objects.create(first_name="Emily"), role="actor")
+        fake_http(self, [
+            ("/search/person", {"results": [{"id": 9, "name": "Denis Villeneuve"}]}),
+            ("/combined_credits", {"crew": [
+                {"id": 438631, "media_type": "movie", "title": "Diuna", "job": "Director", "vote_count": 99},
+                {"id": 1, "media_type": "movie", "title": "SICARIO", "job": "Director", "vote_count": 50},
+                {"id": 2, "media_type": "movie", "title": "Labirynt", "job": "Director", "vote_count": 40},
+            ]}),
+        ])
+
+    def by_creator(self, work):
+        return self.client.get(reverse("work-by-creator", args=[work.id]))
+
+    def test_catalogue_and_source_without_repeats(self):
+        data = self.by_creator(self.dune).data
+        self.assertEqual(data["creator"], "Denis Villeneuve")
+        self.assertEqual({w["title"] for w in data["works"]}, {"Sicario", "Mój film"})  # not Bob's private work
+        # Not this work, and not Sicario again (same title, added by hand).
+        self.assertEqual([r["title"] for r in data["external"]], ["Labirynt"])
+        self.assertFalse(data["unavailable"])
+
+    def test_guests_get_the_catalogue_only(self):
+        self.client.force_authenticate(None)
+        data = self.by_creator(self.dune).data
+        self.assertEqual([w["title"] for w in data["works"]], ["Sicario"])
+        self.assertEqual(data["external"], [])
+
+    def test_work_without_a_creator(self):
+        lonely = Work.objects.create(title="Bez twórcy", media_type="movie")
+        self.assertEqual(self.by_creator(lonely).data, {"creator": None, "works": [], "external": [], "unavailable": False})
+
+    @override_settings(TMDB_API_KEY="")
+    def test_source_off(self):
+        data = self.by_creator(self.dune).data
+        self.assertTrue(data["unavailable"])
+        self.assertEqual(len(data["works"]), 2)

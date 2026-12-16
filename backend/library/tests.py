@@ -289,7 +289,22 @@ class LibraryApiTests(BaseTests):
         self.login()
         for data in ({"rating": 0}, {"rating": 6}, {"progress": -1}, {"progress": 101}):
             self.assertEqual(self.add(**data).status_code, 400, data)
-        self.assertEqual(self.add(rating=5, progress=100).status_code, 201)
+        self.assertEqual(self.add(rating=5, progress=100, status="completed").status_code, 201)
+
+    def test_rating_review_and_end_date_only_when_finished_or_dropped(self):
+        self.login()
+        for status in ("planned", "in_progress"):
+            for data in ({"rating": 4}, {"review": "Dobre."}, {"finished_on": "2026-01-02"}):
+                response = self.add(status=status, **data)
+                self.assertEqual(response.status_code, 400, (status, data))
+                self.assertIn(next(iter(data)), response.data)
+        self.assertEqual(self.add(status="in_progress", rating=None, review="").status_code, 201)
+        entry = LibraryEntry.objects.get()
+        url = reverse("library-entry-detail", args=[entry.id])
+        self.assertEqual(self.client.patch(url, {"rating": 3}, format="json").status_code, 400)
+        response = self.client.patch(url, {"status": "dropped", "rating": 2, "review": "Nie dla mnie."}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.client.patch(url, {"status": "completed", "finished_on": "2026-01-02"}, format="json").status_code, 200)
 
     def test_dates_are_checked_on_update(self):
         self.login()
@@ -718,7 +733,7 @@ class FeedTests(BaseTests):
 
     def test_api_changes_set_the_activity(self):
         self.login(self.bob)
-        created = self.client.post(reverse("library-entry-list"), {"work": self.dune.id, "rating": 4}, format="json")
+        created = self.client.post(reverse("library-entry-list"), {"work": self.dune.id, "status": "dropped", "rating": 4}, format="json")
         entry = LibraryEntry.objects.get(id=created.data["id"])
         self.assertEqual(entry.activity, "rated")
         first_time = entry.activity_at

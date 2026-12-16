@@ -2,6 +2,7 @@
 
 import re
 
+from . import genres as genre_names
 from . import http
 from .base import (
     MAX_CREATORS,
@@ -84,6 +85,17 @@ class OpenLibraryProvider(Provider):
             work.release_date = parse_date(docs[0].get("first_publish_year")) or work.release_date
             work.cover_url = work.cover_url or _cover(docs[0].get("cover_i"))
         return work
+
+    def by_creator(self, name: str, media_type: str) -> list[ExternalWork]:
+        # Sorted by the number of editions: the best known books first.
+        data = self._get(
+            "/search.json", {"author": name, "sort": "editions", "fields": SEARCH_FIELDS, "limit": MAX_RESULTS}
+        )
+        items = data.get("docs") or [] if isinstance(data, dict) else []
+        # The author search also finds similar names ("Herbert" for "Frank Herbert").
+        wanted = genre_names.normalize(name)
+        works = [w for w in (self._parse_search(item, media_type) for item in items[:MAX_RESULTS]) if w]
+        return [w for w in works if any(genre_names.normalize(c) == wanted for c in w.creators)]
 
     def popular(self, media_type: str, genres: list[str]) -> list[ExternalWork] | None:
         if not genres and media_type != "comic":

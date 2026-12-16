@@ -16,7 +16,14 @@ import {
 } from '@/api/library'
 import type { WorkSummary } from '@/api/works'
 import { describeApiError } from '@/utils/apiError'
-import { OWNERSHIP_LABELS, OWNERSHIP_ORDER, STATUS_LABELS, STATUS_ORDER, selectClass } from './constants'
+import {
+  OWNERSHIP_LABELS,
+  OWNERSHIP_ORDER,
+  STATUS_LABELS,
+  STATUS_ORDER,
+  canReview,
+  selectClass,
+} from './constants'
 
 interface EntryEditorDialogProps {
   work: Pick<WorkSummary, 'id' | 'title'>
@@ -96,16 +103,17 @@ export const EntryEditorDialog = ({
     e.preventDefault()
     setError(null)
     setIsSubmitting(true)
+    const final = canReview(status)
     const data = {
       status,
       ownership,
-      rating,
+      rating: final ? rating : null,
       progress,
-      review: review.trim(),
+      review: final ? review.trim() : '',
       lists: selectedLists,
       tags: selectedTags,
       started_on: startedOn || null,
-      finished_on: finishedOn || null,
+      finished_on: final ? finishedOn || null : null,
     }
     try {
       const saved = entry
@@ -182,30 +190,40 @@ export const EntryEditorDialog = ({
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                <Label>Ocena</Label>
-                <div className="flex items-center gap-1">
-                  {Array.from({ length: 5 }).map((_, index) => {
-                    const value = index + 1
-                    return (
-                      <button
-                        key={value}
-                        type="button"
-                        title={rating === value ? 'Usuń ocenę' : `Oceń na ${value}`}
-                        onClick={() => setRating(rating === value ? null : value)}
-                        className="cursor-pointer p-0.5 transition-transform hover:scale-110"
-                      >
-                        <Star
-                          className={`h-6 w-6 ${
-                            (rating ?? 0) >= value ? 'fill-[#8C5A3C] text-[#8C5A3C]' : 'text-[#D5C5B2]'
-                          }`}
-                        />
-                      </button>
-                    )
-                  })}
-                  {rating !== null && <span className="ml-2 text-xs text-[#7D6149]">{rating}/5</span>}
+              {!canReview(status) && (
+                <p className="rounded-md bg-[#F3ECE1] p-2.5 text-xs text-[#7D6149]">
+                  {entry && (entry.rating || entry.review || entry.finished_on)
+                    ? 'Ocena, recenzja i data ukończenia zostaną usunięte: można je mieć tylko przy dziele ukończonym albo porzuconym.'
+                    : 'Ocenę, recenzję i datę ukończenia dodasz, gdy dzieło będzie ukończone albo porzucone.'}
+                </p>
+              )}
+
+              {canReview(status) && (
+                <div className="space-y-1.5">
+                  <Label>Ocena</Label>
+                  <div className="flex items-center gap-1">
+                    {Array.from({ length: 5 }).map((_, index) => {
+                      const value = index + 1
+                      return (
+                        <button
+                          key={value}
+                          type="button"
+                          title={rating === value ? 'Usuń ocenę' : `Oceń na ${value}`}
+                          onClick={() => setRating(rating === value ? null : value)}
+                          className="cursor-pointer p-0.5 transition-transform hover:scale-110"
+                        >
+                          <Star
+                            className={`h-6 w-6 ${
+                              (rating ?? 0) >= value ? 'fill-[#8C5A3C] text-[#8C5A3C]' : 'text-[#D5C5B2]'
+                            }`}
+                          />
+                        </button>
+                      )
+                    })}
+                    {rating !== null && <span className="ml-2 text-xs text-[#7D6149]">{rating}/5</span>}
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div className="space-y-1.5">
                 <Label htmlFor="entry-progress">Postęp: {progress}%</Label>
@@ -231,15 +249,17 @@ export const EntryEditorDialog = ({
                     onChange={(e) => setStartedOn(e.target.value)}
                   />
                 </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="entry-finished">Ukończono</Label>
-                  <Input
-                    id="entry-finished"
-                    type="date"
-                    value={finishedOn}
-                    onChange={(e) => setFinishedOn(e.target.value)}
-                  />
-                </div>
+                {canReview(status) && (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="entry-finished">{status === 'dropped' ? 'Porzucono' : 'Ukończono'}</Label>
+                    <Input
+                      id="entry-finished"
+                      type="date"
+                      value={finishedOn}
+                      onChange={(e) => setFinishedOn(e.target.value)}
+                    />
+                  </div>
+                )}
               </div>
 
               <div className="space-y-2">
@@ -330,18 +350,20 @@ export const EntryEditorDialog = ({
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                <Label htmlFor="entry-review">Recenzja</Label>
-                <Textarea
-                  id="entry-review"
-                  value={review}
-                  onChange={(e) => setReview(e.target.value)}
-                  rows={3}
-                />
-                <p className="text-[11px] text-[#7D6149]">
-                  Recenzję widzą inni zalogowani użytkownicy: na stronie dzieła i w Twoim profilu.
-                </p>
-              </div>
+              {canReview(status) && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="entry-review">Recenzja</Label>
+                  <Textarea
+                    id="entry-review"
+                    value={review}
+                    onChange={(e) => setReview(e.target.value)}
+                    rows={3}
+                  />
+                  <p className="text-[11px] text-[#7D6149]">
+                    Recenzję widzą inni zalogowani użytkownicy: na stronie dzieła i w Twoim profilu.
+                  </p>
+                </div>
+              )}
             </CardContent>
 
             <CardFooter className="flex-wrap gap-2">

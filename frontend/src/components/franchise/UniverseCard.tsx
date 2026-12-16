@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { worksApi, type WorkUniverse } from '@/api/works'
+import { useAuth } from '@/contexts/AuthContext'
 import { CollectionStrip } from './CollectionStrip'
+import { UniverseExternal } from './UniverseExternal'
 
 interface UniverseCardProps {
   workId: number
@@ -12,6 +14,7 @@ interface UniverseCardProps {
 
 // "From this universe" on the work page. Nothing is shown for a work without a series.
 export const UniverseCard = ({ workId, onSelectMedia, onOpenFranchise }: UniverseCardProps) => {
+  const { user } = useAuth()
   const [universe, setUniverse] = useState<WorkUniverse | null>(null)
 
   useEffect(() => {
@@ -69,6 +72,8 @@ export const UniverseCard = ({ workId, onSelectMedia, onOpenFranchise }: Univers
             onSelectMedia={onSelectMedia}
           />
         ))}
+
+        {user && <UniverseExternal universe={universe} onSelectMedia={onSelectMedia} />}
       </CardContent>
     </Card>
   )

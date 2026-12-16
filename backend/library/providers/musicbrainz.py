@@ -5,6 +5,7 @@ Covers are links to the Cover Art Archive, never downloaded.
 """
 
 import re
+from datetime import date
 
 from library.management.commands.import_albums import (
     cover_link,
@@ -41,6 +42,24 @@ class MusicBrainzProvider(Provider):
         data = self._get("", {"query": lucene_text(query), "limit": MAX_RESULTS})
         groups = data.get("release-groups") or [] if isinstance(data, dict) else []
         return [work for work in (self._parse(group) for group in groups[:MAX_RESULTS]) if work]
+
+    def by_creator(self, name: str, media_type: str) -> list[ExternalWork]:
+        """The artist's official albums (no live albums or compilations), the newest first."""
+        query = f'artist:"{lucene_text(name)}" AND primarytype:album AND status:official'
+        # Compilations come first for famous artists, so ask for many and leave them out here.
+        data = self._get("", {"query": query, "limit": 100})
+        groups = data.get("release-groups") or [] if isinstance(data, dict) else []
+        wanted = name.casefold()
+        results = []
+        for group in groups:
+            if not isinstance(group, dict) or group.get("secondary-types"):
+                continue
+            work = self._parse(group)
+            # The search also finds artists with a similar name.
+            if work and any(creator.casefold() == wanted for creator in work.creators):
+                results.append(work)
+        results.sort(key=lambda work: work.release_date or date.min, reverse=True)
+        return results[:MAX_RESULTS]
 
     def fetch(self, external_id: str) -> ExternalWork:
         data = self._get(f"/{external_id}", {"inc": "artist-credits genres"})
