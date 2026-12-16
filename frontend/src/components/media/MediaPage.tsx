@@ -27,9 +27,11 @@ import { ReviewDialog } from '@/components/media/ReviewDialog'
 import { UniverseCard } from '@/components/franchise/UniverseCard'
 import { SendToFriendsDialog } from '@/components/social/SendToFriendsDialog'
 import { WorkFriendsCard } from '@/components/social/WorkFriendsCard'
+import { CreatorWorks } from '@/components/media/CreatorWorks'
 import {
-  NEW_ENTRY_STATUSES,
+  FINAL_STATUSES,
   STATUS_LABELS,
+  canReview,
   progressForNew,
   selectClass,
 } from '@/components/library/constants'
@@ -355,11 +357,13 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia, onOpenFranchise, onO
                     <button
                       key={starValue}
                       type="button"
-                      disabled={!user}
+                      disabled={!user || (libraryEntry !== null && !canReview(libraryEntry.status))}
                       title={
                         !user
                           ? 'Zaloguj się, aby ocenić'
-                          : currentUserRating === starValue
+                          : libraryEntry && !canReview(libraryEntry.status)
+                            ? 'Ocenić można dzieło ukończone albo porzucone'
+                            : currentUserRating === starValue
                             ? 'Kliknij ponownie, aby usunąć ocenę'
                             : `Oceń na ${starValue}`
                       }
@@ -386,13 +390,17 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia, onOpenFranchise, onO
                     onChange={(e) => setRatingStatus(e.target.value as LibraryStatus)}
                     className={selectClass}
                   >
-                    {NEW_ENTRY_STATUSES.map((value) => (
+                    {FINAL_STATUSES.map((value) => (
                       <option key={value} value={value}>
                         {STATUS_LABELS[value]}
                       </option>
                     ))}
                   </select>
                 </label>
+              )}
+
+              {libraryEntry && !canReview(libraryEntry.status) && (
+                <p className="mt-2 text-center text-xs text-[#7D6149]">Ocenisz po ukończeniu albo porzuceniu.</p>
               )}
 
               {libraryEntry?.rating && (
@@ -591,37 +599,7 @@ export const MediaPage = ({ mediaId, onBack, onSelectMedia, onOpenFranchise, onO
         />
       </div>
 
-      {/* DOLNA SEKCJA: PODOBNE TYTUŁY Z /works/ */}
-      {similarWorks.length > 0 && (
-        <section className="rounded-xl border border-[#D5C5B2] bg-[#F3ECE1] p-5 shadow-xs">
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-xl font-bold text-[#3B2A1E]">
-              Może ci się spodobać (rekomendacje)
-            </h2>
-            <span className="text-xs font-medium text-[#7D6149]">Podobne tytuły</span>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
-            {similarWorks.map((item) => (
-              <article
-                key={item.id}
-                onClick={() => onSelectMedia?.(item.id)}
-                className="group relative flex aspect-2/3 cursor-pointer flex-col justify-between overflow-hidden rounded-lg border border-[#CBB9A3] p-2.5 text-[#FAF6F0] shadow-xs transition-transform hover:-translate-y-1"
-              >
-                <WorkCover cover={item.cover} title={item.title} mediaType={item.media_type} />
-                <div className="absolute inset-0 bg-gradient-to-b from-stone-800/40 to-stone-950/85" />
-
-                <span className="relative z-10 w-fit rounded bg-[#FAF6F0]/20 px-1.5 py-0.5 text-[10px] font-semibold backdrop-blur-xs">
-                  {MEDIA_TYPE_LABELS[item.media_type]}
-                </span>
-                <h3 className="relative z-10 line-clamp-2 text-xs leading-tight font-semibold text-[#FAF6F0]">
-                  {item.title}
-                </h3>
-              </article>
-            ))}
-          </div>
-        </section>
-      )}
+      <CreatorWorks workId={work.id} similarWorks={similarWorks} onSelectMedia={onSelectMedia} />
     </div>
   )
 }

@@ -1,4 +1,5 @@
 import { apiClient } from "./client";
+import type { ExternalResult } from "./external";
 
 export type MediaType = "book" | "movie" | "series" | "music" | "game" | "comic";
 
@@ -113,6 +114,13 @@ export interface WorksQueryParams {
   genre?: number | string; // genre id
 }
 
+export interface WorkByCreator {
+  creator: string | null;
+  works: Work[];
+  external: ExternalResult[];
+  unavailable: boolean; // the source did not answer
+}
+
 export interface Genre {
   id: number;
   name: string;
@@ -216,6 +224,9 @@ export const worksApi = {
 
   // GET /works/{id}/
   getById: (id: number) => apiClient<Work>(`/works/${id}/`),
+
+  // GET /works/{id}/by-creator/: other works of the main creator, ours and (logged in) from the source
+  getByCreator: (id: number) => apiClient<WorkByCreator>(`/works/${id}/by-creator/`),
 
   // GET /works/?mine=true: the works added by the logged-in user
   getMine: async (search?: string): Promise<Work[]> => {

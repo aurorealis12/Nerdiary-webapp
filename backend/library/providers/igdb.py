@@ -25,6 +25,10 @@ from .base import (
 TOKEN_URL = "https://id.twitch.tv/oauth2/token"
 API = "https://api.igdb.com/v4/games"
 GENRES_API = "https://api.igdb.com/v4/genres"
+COMPANIES_API = "https://api.igdb.com/v4/companies"
+ALTERNATIVE_NAMES_API = "https://api.igdb.com/v4/alternative_names"
+# Fewer results than this: the titles in other languages ("Wiedźmin" for "The Witcher") are tried too.
+FEW_RESULTS = 5
 # "Popular" here: the games with the most ratings.
 MIN_RATINGS = 20
 COVER = "https://images.igdb.com/igdb/image/upload/t_cover_big/{image_id}.jpg"
@@ -100,6 +104,21 @@ class IGDBProvider(Provider):
         if not text:
             return []
         items = self._query(f'search "{text}"; fields {FIELDS}; limit {MAX_RESULTS};')
+        results = [work for work in (self._parse(item) for item in items) if work]
+        if len(results) < FEW_RESULTS:
+            found = {work.external_id for work in results}
+            results += [work for work in self._by_other_name(text) if work.external_id not in found]
+        return results[:MAX_RESULTS]
+
+    def _by_other_name(self, text: str) -> list[ExternalWork]:
+        """Games whose title in another language (Polish ones included) contains the text."""
+        names = self._query(f'fields game; where name ~ *"{text}"*; limit {MAX_RESULTS};', url=ALTERNATIVE_NAMES_API)
+        ids = list(dict.fromkeys(n["game"] for n in names if isinstance(n, dict) and isinstance(n.get("game"), int)))
+        if not ids:
+            return []
+        items = self._query(
+            f"fields {FIELDS}; where id = ({','.join(map(str, ids))}); sort total_rating_count desc; limit {MAX_RESULTS};"
+        )
         return [work for work in (self._parse(item) for item in items) if work]
 
     def fetch(self, external_id: str) -> ExternalWork:
@@ -109,6 +128,20 @@ class IGDBProvider(Provider):
         if work is None:
             raise NotFound()
         return work
+
+    def by_creator(self, name: str, media_type: str) -> list[ExternalWork]:
+        text = apicalypse_text(name)
+        if not text:
+            return []
+        companies = self._query(f'fields developed; where name = "{text}"; limit 1;', url=COMPANIES_API)
+        developed = companies[0].get("developed") if companies and isinstance(companies[0], dict) else None
+        ids = [int(i) for i in developed or [] if isinstance(i, int)][:500]
+        if not ids:
+            return []
+        items = self._query(
+            f"fields {FIELDS}; where id = ({','.join(map(str, ids))}); sort total_rating_count desc; limit {MAX_RESULTS};"
+        )
+        return [work for work in (self._parse(item) for item in items) if work]
 
     def _genres(self) -> list[tuple[int, str]]:
         found = cache.get("external:igdb:genres")

@@ -25,7 +25,14 @@ from rest_framework.views import APIView
 
 from . import social
 from .providers import genres as genre_names
-from .external_views import ExternalDetailsSerializer, ExternalLiveThrottle, live_details
+from . import external
+from .external_views import (
+    ExternalDetailsSerializer,
+    ExternalLiveThrottle,
+    ExternalResultSerializer,
+    live_details,
+    result_data,
+)
 from .models import (
     Collection,
     CollectionEntry,
@@ -265,6 +272,11 @@ def order_works(queryset, ordering, ranked):
     return queryset.order_by("title", "id")
 
 
+# The roles shown as a work's creators; "other works of" follows the first of them.
+MAIN_CREATOR_ROLES = ("author", "director", "artist", "developer")
+BY_CREATOR_LIMIT = 12
+
+
 @extend_schema_view(
     list=extend_schema(
         parameters=[
@@ -348,6 +360,65 @@ class WorkViewSet(viewsets.ModelViewSet):
             raise NotFound("To dzieło nie pochodzi z zewnętrznego źródła.")
         stored_cover = request.build_absolute_uri(work.cover.url) if work.cover else work.cover_url
         return Response(live_details(work, stored_cover))
+
+    @extend_schema(
+        responses=inline_serializer(
+            "WorkByCreator",
+            {
+                "creator": serializers.CharField(allow_null=True),
+                "works": WorkSerializer(many=True),
+                "external": ExternalResultSerializer(many=True),
+                "unavailable": serializers.BooleanField(),
+            },
+        )
+    )
+    @action(
+        detail=True, url_path="by-creator", url_name="by-creator", permission_classes=[AllowAny],
+        throttle_classes=[ExternalLiveThrottle],
+    )
+    def by_creator(self, request, pk=None):
+        """Other works of the work's main creator (author, director, band, studio).
+
+        `works` from our catalogue (and your own works), `external` from the source of the media type
+        (logged-in users only), without the works already in `works`.
+        """
+        work = self.get_object()
+        credit = (
+            work.credits.filter(role__in=MAIN_CREATOR_ROLES).select_related("person").order_by("id").first()
+        )
+        if credit is None:
+            return Response({"creator": None, "works": [], "external": [], "unavailable": False})
+
+        visible = Q(created_by__isnull=True)
+        if request.user.is_authenticated:
+            visible |= Q(created_by=request.user)
+        works = list(
+            self.get_queryset()
+            .filter(visible, credits__person=credit.person, credits__role__in=MAIN_CREATOR_ROLES)
+            .exclude(id=work.id)
+            .distinct()
+            .order_by(F("release_date").desc(nulls_last=True), "title")[:BY_CREATOR_LIMIT]
+        )
+
+        found, unavailable = [], False
+        if request.user.is_authenticated:
+            try:
+                found = external.by_creator(work.media_type, str(credit.person))
+            except external.Unavailable:
+                unavailable = True
+        # Not this work or one already listed, also when it was added by hand (same title, no source id).
+        shown = {(w.external_source, w.external_id) for w in works} | {(work.external_source, work.external_id)}
+        titles = {genre_names.normalize(w.title) for w in [work, *works]}
+        found = [
+            r for r in found
+            if (r.source, r.external_id) not in shown and genre_names.normalize(r.title) not in titles
+        ]
+        return Response({
+            "creator": str(credit.person),
+            "works": WorkSerializer(works, many=True, context=self.get_serializer_context()).data,
+            "external": result_data(found),
+            "unavailable": unavailable,
+        })
 
     @extend_schema(responses=FriendEntrySerializer(many=True))
     @action(detail=True, url_path="friends", url_name="friends", permission_classes=[IsAuthenticated])

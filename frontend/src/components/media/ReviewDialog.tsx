@@ -5,7 +5,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
 import { libraryApi, type LibraryEntry, type LibraryStatus } from '@/api/library'
-import { NEW_ENTRY_STATUSES, STATUS_LABELS, progressForNew, selectClass } from '@/components/library/constants'
+import { FINAL_STATUSES, STATUS_LABELS, canReview, progressForNew, selectClass } from '@/components/library/constants'
 import { describeApiError } from '@/utils/apiError'
 
 interface ReviewDialogProps {
@@ -29,8 +29,13 @@ export const ReviewDialog = ({ workId, workTitle, entry, onSaved, onClose }: Rev
     setError(null)
     setIsSubmitting(true)
     try {
+      // A review needs a finished or abandoned work: the chosen status comes with it.
+      const statusChange =
+        entry && !canReview(entry.status)
+          ? { status, progress: status === 'completed' ? 100 : entry.progress }
+          : {}
       const saved = entry
-        ? await libraryApi.updateEntry(entry.id, { rating, review: text })
+        ? await libraryApi.updateEntry(entry.id, { ...statusChange, rating, review: text })
         : await libraryApi.addEntry({ work: workId, status, progress: progressForNew(status), rating, review: text })
       onSaved(saved)
       onClose()
@@ -89,15 +94,15 @@ export const ReviewDialog = ({ workId, workTitle, entry, onSaved, onClose }: Rev
                 aria-label="Treść recenzji"
               />
 
-              {!entry && (
+              {(!entry || !canReview(entry.status)) && (
                 <label className="flex items-center gap-2 text-xs text-[#7D6149]">
-                  Dodaj do biblioteki jako
+                  {entry ? 'Recenzja dotyczy dzieła ukończonego albo porzuconego. Oznacz jako' : 'Dodaj do biblioteki jako'}
                   <select
                     value={status}
                     onChange={(e) => setStatus(e.target.value as LibraryStatus)}
                     className={selectClass}
                   >
-                    {NEW_ENTRY_STATUSES.map((value) => (
+                    {FINAL_STATUSES.map((value) => (
                       <option key={value} value={value}>
                         {STATUS_LABELS[value]}
                       </option>

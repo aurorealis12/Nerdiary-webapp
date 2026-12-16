@@ -369,7 +369,21 @@ class LibraryEntrySerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("To dzieło jest już w Twojej bibliotece.")
         return work
 
+    # A rating, a review and the end date belong to a finished or abandoned work only.
+    FINAL_STATUSES = (LibraryEntry.Status.COMPLETED, LibraryEntry.Status.DROPPED)
+    ONLY_WHEN_FINAL = {
+        "rating": "Ocenę można dodać tylko do dzieła ukończonego albo porzuconego.",
+        "review": "Recenzję można dodać tylko do dzieła ukończonego albo porzuconego.",
+        "finished_on": "Datę ukończenia można dodać tylko do dzieła ukończonego albo porzuconego.",
+    }
+
     def validate(self, attrs):
+        status = attrs.get("status", getattr(self.instance, "status", LibraryEntry.Status.PLANNED))
+        if status not in self.FINAL_STATUSES:
+            # Only what is sent now: older entries keep what they had until they are edited.
+            errors = {field: message for field, message in self.ONLY_WHEN_FINAL.items() if attrs.get(field)}
+            if errors:
+                raise serializers.ValidationError(errors)
         started = attrs.get("started_on", getattr(self.instance, "started_on", None))
         finished = attrs.get("finished_on", getattr(self.instance, "finished_on", None))
         if started and finished and finished < started:

@@ -33,6 +33,11 @@ Search results use `EXTERNAL_SEARCH_CACHE_SECONDS` (also short). Both can be cha
 - A source that fails is not asked again for `EXTERNAL_FAILURE_CACHE_SECONDS` (60 s). Before that, a source
   that times out, cannot be reached or answers 429, 502, 503 or 504 (busy, e.g. MusicBrainz's whole
   server) is asked once more after a second.
+- IGDB search: with fewer than 5 results the titles in other languages are searched too
+  (`alternative_names`, e.g. the Polish "Wiedźmin 3: Dziki Gon").
+- "Other works of" (`GET /api/works/{id}/by-creator/`): TMDB person search and combined credits
+  (Director, Creator), IGDB company `developed`, Open Library `search.json?author=` (same author name only),
+  MusicBrainz release groups of the artist. Cached like searches.
 - "Popular" (`GET /api/external/popular/`): TMDB discover sorted by popularity (at least 100 votes; series
   without talk shows, news, reality and soaps), IGDB the games with the most ratings, Open Library the daily
   trending books, or the works of a subject (sorted by editions), comics from the `comics` subject.

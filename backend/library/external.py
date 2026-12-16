@@ -90,6 +90,30 @@ DEFAULT_POPULAR_TYPES = ("movie", "series", "game", "book")
 POPULAR_PER_TYPE = 4
 
 
+def by_creator(media_type: str, name: str) -> list[ExternalWork]:
+    """Other works of a creator at the source of the media type. Raises Unavailable."""
+    from .providers import SOURCE_BY_TYPE
+
+    source = SOURCE_BY_TYPE[media_type]
+    provider = _provider(source)
+    key = _key("creator", source, media_type, name.lower())
+    cached = cache.get(key)
+    if cached == UNAVAILABLE:
+        raise Unavailable()
+    if cached is not None:
+        return [ExternalWork.from_cache(item) for item in cached]
+    try:
+        results = provider.by_creator(name, media_type)
+    except ProviderDisabled as error:
+        raise Unavailable() from error
+    except ProviderError as error:
+        logger.warning("External by creator failed (%s): %s", source, error)
+        cache.set(key, UNAVAILABLE, settings.EXTERNAL_FAILURE_CACHE_SECONDS)
+        raise Unavailable() from error
+    cache.set(key, [work.to_cache() for work in results], settings.EXTERNAL_SEARCH_CACHE_SECONDS)
+    return results
+
+
 def popular(media_type: str, genre_keys: list[str]) -> list[ExternalWork]:
     """The most popular works of one type at its source (of the genres, when given).
 

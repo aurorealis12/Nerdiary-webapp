@@ -12,6 +12,10 @@ export const STATUS_LABELS: Record<LibraryStatus, string> = {
 // means that the person has already been through (some of) it.
 export const NEW_ENTRY_STATUSES: LibraryStatus[] = ['completed', 'in_progress', 'dropped']
 
+// A rating, a review and the end date belong to a finished or abandoned work only (the server checks it too).
+export const FINAL_STATUSES: LibraryStatus[] = ['completed', 'dropped']
+export const canReview = (status: LibraryStatus): boolean => FINAL_STATUSES.includes(status)
+
 export const progressForNew = (status: LibraryStatus): number => (status === 'completed' ? 100 : 0)
 
 // The order of the sections in the lists panel.
