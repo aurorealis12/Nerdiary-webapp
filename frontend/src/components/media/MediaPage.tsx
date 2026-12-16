@@ -36,6 +36,7 @@ import {
   selectClass,
 } from '@/components/library/constants'
 import { MouseLoader } from '@/components/layout/MouseLoader'
+import { Mascot } from '@/components/layout/Mascot'
 
 const MUSIC_KIND_LABELS: Record<MusicKind, string> = {
   album: 'Album',
@@ -349,6 +350,7 @@ export const MediaPage = ({
 
               </dl>
             </div>
+            <Mascot mediaType={work.media_type} className="mt-4 hidden w-32 self-end md:block" />
           </div>
 
           {/* PRAWA: GWIAZDKI (1–5), TAGI I PRZYCISKI AKCJI */}

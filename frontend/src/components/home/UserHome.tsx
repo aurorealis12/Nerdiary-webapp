@@ -8,6 +8,7 @@ import { MEDIA_TYPE_LABELS } from '@/components/media/mediaTypes'
 import { FriendsFeed } from '@/components/social/FriendsFeed'
 import { worksLabel } from '@/utils/text'
 import { MouseLoader } from '@/components/layout/MouseLoader'
+import { Mascot } from '@/components/layout/Mascot'
 
 interface UserHomeProps {
   onSelectMedia?: (id: number) => void
@@ -276,14 +277,13 @@ export const UserHome = ({ onSelectMedia, onOpenProfile, onOpenLibrary }: UserHo
           </div>
         </div>
 
-        <div className="mt-5 flex items-center justify-between rounded-lg border border-dashed border-[#CBB9A3] bg-[#FAF6F0]/70 px-3 py-2 text-xs text-[#6E543E]">
-          <span className="flex items-center gap-1.5">
-            <Sparkles className="h-3.5 w-3.5 text-[#8C5A3C]" />
-            Maskotka Nerdiary pilnuje Twoich półek
-          </span>
-          <span className="text-lg transition-transform duration-300 hover:scale-125 hover:rotate-12 select-none">
-            🦔
-          </span>
+        <div className="flex flex-1 items-center justify-center py-4">
+          <Mascot className="w-full max-w-[220px]" />
+        </div>
+
+        <div className="flex items-center gap-1.5 rounded-lg border border-dashed border-[#CBB9A3] bg-[#FAF6F0]/70 px-3 py-2 text-xs text-[#6E543E]">
+          <Sparkles className="h-3.5 w-3.5 text-[#8C5A3C]" />
+          Maskotka Nerdiary pilnuje Twoich półek
         </div>
       </aside>
     </div>
