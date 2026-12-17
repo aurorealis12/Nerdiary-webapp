@@ -1,4 +1,4 @@
-from django.contrib.auth import authenticate, get_user_model, login, logout
+from django.contrib.auth import authenticate, get_user_model, login, logout, update_session_auth_hash
 from django.middleware.csrf import get_token
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
@@ -13,11 +13,13 @@ from rest_framework.views import APIView
 from .emails import send_password_reset_email
 from .serializers import (
     LoginSerializer,
+    PasswordChangeSerializer,
     PasswordResetConfirmSerializer,
     PasswordResetRequestSerializer,
     ProfileUpdateSerializer,
     RegisterSerializer,
     UserSerializer,
+    UsernameChangeSerializer,
 )
 
 User = get_user_model()
@@ -140,3 +142,35 @@ class PasswordResetConfirmView(APIView):
         # Changing the password also ends the user's other sessions.
         return Response({"detail": "Hasło zostało zmienione. Możesz się zalogować."})
 
+
+
+class PasswordChangeView(APIView):
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "password_change"
+
+    @extend_schema(
+        request=PasswordChangeSerializer,
+        responses=inline_serializer("PasswordChanged", {"detail": serializers.CharField()}),
+    )
+    def post(self, request):
+        serializer = PasswordChangeSerializer(data=request.data, context={"user": request.user})
+        serializer.is_valid(raise_exception=True)
+        request.user.set_password(serializer.validated_data["new_password"])
+        request.user.save(update_fields=["password"])
+        # Keeps this session logged in; the user's other sessions end.
+        update_session_auth_hash(request, request.user)
+        return Response({"detail": "Hasło zostało zmienione."})
+
+
+class UsernameChangeView(APIView):
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "username_change"
+
+    @extend_schema(request=UsernameChangeSerializer, responses=UserSerializer)
+    def post(self, request):
+        serializer = UsernameChangeSerializer(data=request.data, context={"user": request.user})
+        serializer.is_valid(raise_exception=True)
+        user = serializer.save()
+        return Response(UserSerializer(user, context={"request": request}).data)

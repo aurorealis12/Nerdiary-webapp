@@ -7,6 +7,7 @@ interface AuthContextType {
   login: (credentials: LoginCredentials) => Promise<void>;
   register: (data: RegisterData) => Promise<void>;
   updateProfile: (data: FormData) => Promise<void>;
+  changeUsername: (username: string, currentPassword: string) => Promise<User>;
   logout: () => Promise<void>;
 }
 
@@ -50,13 +51,19 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     setUser(userData);
   };
 
+  const changeUsername = async (username: string, currentPassword: string) => {
+    const userData = await authApi.changeUsername({ username, current_password: currentPassword });
+    setUser(userData);
+    return userData;
+  };
+
   const logout = async () => {
     await authApi.logout();
     setUser(null);
   };
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, login, register, updateProfile, logout }}>
+    <AuthContext.Provider value={{ user, isLoading, login, register, updateProfile, changeUsername, logout }}>
       {children}
     </AuthContext.Provider>
   );

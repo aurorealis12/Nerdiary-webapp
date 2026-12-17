@@ -128,3 +128,58 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
             return User.objects.get(pk=force_str(urlsafe_base64_decode(uid)), is_active=True)
         except (TypeError, ValueError, OverflowError, User.DoesNotExist):
             return None
+
+
+def check_current_password(user, value):
+    if not user.check_password(value):
+        raise serializers.ValidationError("Obecne hasło jest nieprawidłowe.")
+    return value
+
+
+class PasswordChangeSerializer(serializers.Serializer):
+    """The logged-in user's new password. Needs the user in the context."""
+
+    current_password = serializers.CharField(write_only=True, trim_whitespace=False, max_length=128)
+    new_password = serializers.CharField(write_only=True, trim_whitespace=False, max_length=128)
+
+    def validate_current_password(self, value):
+        return check_current_password(self.context["user"], value)
+
+    def validate(self, attrs):
+        if attrs["new_password"] == attrs["current_password"]:
+            raise serializers.ValidationError({"new_password": "Nowe hasło musi się różnić od obecnego."})
+        try:
+            validate_password(attrs["new_password"], user=self.context["user"])
+        except DjangoValidationError as error:
+            raise serializers.ValidationError({"new_password": error.messages})
+        return attrs
+
+
+class UsernameChangeSerializer(serializers.Serializer):
+    """The logged-in user's new username, checked like at registration. Needs the user in the context."""
+
+    username = serializers.CharField(max_length=150, validators=[User.username_validator])
+    current_password = serializers.CharField(write_only=True, trim_whitespace=False, max_length=128)
+
+    def validate_current_password(self, value):
+        return check_current_password(self.context["user"], value)
+
+    def validate_username(self, value):
+        user = self.context["user"]
+        if value == user.username:
+            raise serializers.ValidationError("To jest już Twoja nazwa użytkownika.")
+        # A change of letter case only ("maria" -> "Maria") is allowed.
+        if User.objects.filter(username__iexact=value).exclude(pk=user.pk).exists():
+            raise serializers.ValidationError("Użytkownik o tej nazwie już istnieje.")
+        return value
+
+    def save(self):
+        user = self.context["user"]
+        user.username = self.validated_data["username"]
+        try:
+            with transaction.atomic():
+                user.save(update_fields=["username"])
+        except IntegrityError:
+            # Another request took the name after validation.
+            raise serializers.ValidationError({"username": ["Użytkownik o tej nazwie już istnieje."]})
+        return user

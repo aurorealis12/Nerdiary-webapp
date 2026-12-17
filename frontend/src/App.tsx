@@ -184,6 +184,7 @@ const AppContent = () => {
               key={shownProfile}
               username={shownProfile}
               onSelectMedia={(id) => setSelectedMediaId(id)}
+              onUsernameChanged={setProfileUsername}
             />
           ) : user ? (
             <UserHome
