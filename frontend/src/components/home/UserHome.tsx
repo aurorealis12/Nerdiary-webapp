@@ -25,7 +25,10 @@ export const UserHome = ({ onSelectMedia, onOpenProfile, onOpenLibrary }: UserHo
 
   useEffect(() => {
     Promise.all([
-      libraryApi.getMyLibrary().catch(() => [] as LibraryEntry[]),
+      libraryApi
+        .getMyLibrary()
+        .then((loaded) => loaded.entries)
+        .catch(() => [] as LibraryEntry[]),
       worksApi.getSuggested({ limit: 6 }).catch(() => [] as WorkSuggestion[]),
     ])
       .then(([libraryData, worksData]) => {

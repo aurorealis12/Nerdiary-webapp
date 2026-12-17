@@ -21,6 +21,8 @@ interface UserLibraryProps {
 // on their hidden lists.
 export const UserLibrary = ({ username, onBack, onSelectMedia }: UserLibraryProps) => {
   const [entries, setEntries] = useState<LibraryEntry[] | null>(null)
+  // All entries on the server; more than `entries` only when loading stopped at the page limit.
+  const [total, setTotal] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [status, setStatus] = useState<LibraryStatus | null>(null)
   const [mediaTypes, setMediaTypes] = useState<MediaType[]>([])
@@ -30,8 +32,10 @@ export const UserLibrary = ({ username, onBack, onSelectMedia }: UserLibraryProp
     let cancelled = false
     libraryApi
       .getUserLibrary(username)
-      .then((data) => {
-        if (!cancelled) setEntries(data)
+      .then((loaded) => {
+        if (cancelled) return
+        setEntries(loaded.entries)
+        setTotal(loaded.total)
       })
       .catch((err) => {
         if (!cancelled) setError(describeApiError(err))
@@ -82,6 +86,11 @@ export const UserLibrary = ({ username, onBack, onSelectMedia }: UserLibraryProp
         <p className="py-6 text-center text-sm text-[#7D6149]">Biblioteka jest jeszcze pusta.</p>
       ) : (
         <>
+          {total > entries.length && (
+            <p role="status" className="mb-3 rounded-md border border-[#D5C5B2] bg-[#FAF6F0] p-3 text-sm text-[#4A3525]">
+              Biblioteka jest bardzo duża: pokazujemy pierwsze {entries.length} z {total} wpisów.
+            </p>
+          )}
           <div className="mb-3 flex flex-wrap gap-1.5" role="tablist" aria-label="Status">
             {tabs.map((tab) => {
               const active = status === tab.value

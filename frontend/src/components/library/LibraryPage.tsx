@@ -66,6 +66,8 @@ interface LibraryPageProps {
 export const LibraryPage = ({ onSelectMedia, initialStatus = null }: LibraryPageProps) => {
   const { lists, setLists, tags, setTags, error: metaError } = useLibraryMeta()
   const [entries, setEntries] = useState<LibraryEntry[]>([])
+  // Set when loading stopped at the page limit: how many entries were shown out of how many.
+  const [cutShort, setCutShort] = useState<{ shown: number; total: number } | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -91,7 +93,12 @@ export const LibraryPage = ({ onSelectMedia, initialStatus = null }: LibraryPage
     libraryApi
       .getMyLibrary()
       .then((loaded) => {
-        setEntries(loaded)
+        setEntries(loaded.entries)
+        setCutShort(
+          loaded.total > loaded.entries.length
+            ? { shown: loaded.entries.length, total: loaded.total }
+            : null,
+        )
         setError(null)
       })
       .catch((err) => setError(describeApiError(err)))
@@ -224,6 +231,13 @@ export const LibraryPage = ({ onSelectMedia, initialStatus = null }: LibraryPage
 
       {(error || metaError) && (
         <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error ?? metaError}</div>
+      )}
+
+      {cutShort && (
+        <div role="status" className="rounded-md border border-[#D5C5B2] bg-[#FAF6F0] p-3 text-sm text-[#4A3525]">
+          Biblioteka jest bardzo duża: pokazujemy pierwsze {cutShort.shown} z {cutShort.total} wpisów.
+          Liczniki, filtry i wyszukiwanie obejmują tylko pokazane wpisy.
+        </div>
       )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
