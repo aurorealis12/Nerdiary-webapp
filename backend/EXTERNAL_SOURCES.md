@@ -53,7 +53,7 @@ Search results use `EXTERNAL_SEARCH_CACHE_SECONDS` (also short). Both can be cha
   TMDB and IGDB are cached for `EXTERNAL_GENRE_CACHE_SECONDS` (a day).
 - The cache is Django's default (memory of one process). With several server processes in
   deployment, set a shared cache (e.g. the database cache) so the 5 minutes hold for all of them.
-- Tests: `library/test_external.py`, every HTTP call is mocked.
+- Tests: `library/tests/test_external.py`, every HTTP call is mocked.
 
 ## Common rules for all providers
 
