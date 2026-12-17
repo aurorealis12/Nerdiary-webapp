@@ -96,30 +96,41 @@ export const MediaPage = ({
   const [externalLoading, setExternalLoading] = useState(false)
 
   useEffect(() => {
+    // A late answer for a work the user has already left must not show on the new page.
+    let cancelled = false
     setIsLoading(true)
     setError(null)
 
-    worksApi
-      .getById(mediaId)
-      .then(async (workData) => {
-        setWork(workData)
+    const loadWork = async () => {
+      // The library entry does not depend on the work, so both requests start together.
+      const entryRequest = user
+        ? libraryApi.findByWork(mediaId).catch(() => null)
+        : Promise.resolve(null)
+      const workData = await worksApi.getById(mediaId)
+      // Similar works of the same type
+      const related = await worksApi
+        .getAll({ media_type: workData.media_type })
+        .catch(() => [] as Work[])
+      const existing = await entryRequest
+      if (cancelled) return
+      setWork(workData)
+      setSimilarWorks(related.filter((item) => item.id !== mediaId).slice(0, 8))
+      setLibraryEntry(existing)
+    }
 
-        // Similar works of the same type
-        const related = await worksApi
-          .getAll({ media_type: workData.media_type })
-          .catch(() => [] as Work[])
-        setSimilarWorks(related.filter((item) => item.id !== mediaId).slice(0, 8))
-
-        // For a logged-in user: is this work in their library?
-        if (user) {
-          const existing = await libraryApi.findByWork(mediaId).catch(() => null)
-          setLibraryEntry(existing)
-        } else {
-          setLibraryEntry(null)
-        }
+    loadWork()
+      .catch((err) => {
+        if (cancelled) return
+        setError(
+          err instanceof ApiError && err.status === 404
+            ? 'Nie znaleziono takiego dzieła.'
+            : 'Nie udało się załadować dzieła. Sprawdź połączenie i spróbuj ponownie.',
+        )
       })
-      .catch(() => setError('Nie znaleziono takiego dzieła.'))
-      .finally(() => setIsLoading(false))
+      .finally(() => !cancelled && setIsLoading(false))
+    return () => {
+      cancelled = true
+    }
   }, [mediaId, user])
 
   const workId = work?.id
