@@ -5,7 +5,7 @@ Log in as described in `AUTH_API.md`. Interactive docs: `/api/docs/`. Friends ar
 | Method | URL | Who | Description |
 |---|---|---|---|
 | GET | `/api/works/` | everyone | Catalogue (the browse page). Filters: `search`, `media_type`, `genre`, `year_from`, `year_to`, `pages_min`, `pages_max`, `creator`, `tag`, `ordering`, `mine=true`; see "Browse and search" |
-| GET | `/api/works/{id}/` | everyone | Guests can open catalogue works only |
+| GET | `/api/works/{id}/` | everyone | Catalogue works; your own works only for you (404 for others) |
 | POST | `/api/works/` | logged in | Add your own work, see "Your own works" |
 | PATCH, PUT, DELETE | `/api/works/{id}/` | author | Catalogue works are managed in Django admin |
 | GET | `/api/genres/` | everyone | All genres (not paginated) |
@@ -125,6 +125,10 @@ shown under the title and found by `?search=`. A name that already exists in the
 The author can `PATCH` the work. Sending `creators` replaces them, leaving it out keeps them (and
 changing `media_type` changes their role). A user can add 200 works. Own works are not in the shared
 catalogue: list them with `?mine=true`.
+
+Own works are private. Other people get 404 for them and never see them or their entries: not in
+the owner's library, profile (counts, activity, reviews), lists, feed, "friends who have it",
+suggestions or universes.
 
 ## Franchises
 

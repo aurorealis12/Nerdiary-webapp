@@ -332,8 +332,10 @@ class WorkViewSet(viewsets.ModelViewSet):
             .prefetch_related("genres", "credits__person", "music__tracks")
             .order_by("title", "id")
         )
-        # Guests only see the catalogue.
-        if not user.is_authenticated:
+        # Own works are private: everybody sees the catalogue, only the author their own works.
+        if user.is_authenticated:
+            queryset = queryset.filter(Q(created_by__isnull=True) | Q(created_by=user))
+        else:
             queryset = queryset.filter(created_by__isnull=True)
         if self.action != "list":
             return queryset

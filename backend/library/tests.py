@@ -95,8 +95,10 @@ class WorkApiTests(BaseTests):
     def test_guest_cannot_open_user_work(self):
         self.assertEqual(self.client.get(self.detail(self.bobs_work)).status_code, 404)
 
-    def test_logged_in_user_can_open_other_users_work(self):
+    def test_other_users_work_is_private(self):
         self.login()
+        self.assertEqual(self.client.get(self.detail(self.bobs_work)).status_code, 404)
+        self.client.force_authenticate(self.bob)
         response = self.client.get(self.detail(self.bobs_work))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["created_by"], "bob")
@@ -116,10 +118,11 @@ class WorkApiTests(BaseTests):
 
     def test_cannot_change_catalogue_or_other_users_work(self):
         self.login()
-        for work in (self.catalogue, self.bobs_work):
+        # The catalogue is read only; another user's own work is not even found.
+        for work, status in ((self.catalogue, 403), (self.bobs_work, 404)):
             patched = self.client.patch(self.detail(work), {"title": "Hacked"}, format="json")
-            self.assertEqual(patched.status_code, 403)
-            self.assertEqual(self.client.delete(self.detail(work)).status_code, 403)
+            self.assertEqual(patched.status_code, status)
+            self.assertEqual(self.client.delete(self.detail(work)).status_code, status)
         self.assertEqual(Work.objects.filter(title="Hacked").count(), 0)
         self.assertEqual(Work.objects.count(), 2)
 
@@ -373,7 +376,7 @@ class LibraryApiTests(BaseTests):
         self.assertEqual(self.client.get(reverse("library-entry-list")).data["count"], 0)
 
     def test_other_users_library_is_read_only_and_hides_email(self):
-        LibraryEntry.objects.create(user=self.bob, work=self.bobs_work, review="Great")
+        LibraryEntry.objects.create(user=self.bob, work=self.catalogue, review="Great")
         url = reverse("user-library", args=["bob"])
         self.assertEqual(self.client.get(url).status_code, 403)
         self.login()
@@ -381,6 +384,19 @@ class LibraryApiTests(BaseTests):
         self.assertEqual(response.data["results"][0]["review"], "Great")
         self.assertNotIn("bob@example.com", response.content.decode())
         self.assertEqual(self.client.post(url, {}).status_code, 405)
+
+    def test_own_works_are_left_out_of_other_users_library_and_profile(self):
+        LibraryEntry.objects.create(user=self.bob, work=self.catalogue, review="Public")
+        LibraryEntry.objects.create(user=self.bob, work=self.bobs_work, review="Private")
+        self.login()
+        library = self.client.get(reverse("user-library", args=["bob"])).data
+        self.assertEqual([item["work"] for item in library["results"]], [self.catalogue.id])
+        profile = self.client.get(reverse("user-profile", args=["bob"])).data
+        self.assertEqual(profile["library_size"], 1)
+        self.assertEqual([item["review"] for item in profile["recent_reviews"]], ["Public"])
+        # The owner still sees both.
+        self.client.force_authenticate(self.bob)
+        self.assertEqual(self.client.get(reverse("user-library", args=["bob"])).data["count"], 2)
 
     def test_user_search_hides_email(self):
         self.login()
@@ -862,8 +878,7 @@ class WorkFriendsTests(BaseTests):
         self.login()
         self.assertEqual(self.client.get(self.url()).data["count"], 0)
         # Another user's own work is not even found.
-        self.assertEqual(self.client.get(self.url(self.bobs_work)).status_code, 200)
-        self.assertEqual(self.client.get(self.url(self.bobs_work)).data["count"], 0)
+        self.assertEqual(self.client.get(self.url(self.bobs_work)).status_code, 404)
 
     def test_query_count_does_not_grow_with_friends(self):
         def count_queries():
