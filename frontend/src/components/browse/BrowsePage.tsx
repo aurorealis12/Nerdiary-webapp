@@ -14,6 +14,7 @@ import {
 } from '@/api/works'
 import { libraryApi, type Tag } from '@/api/library'
 import { useAuth } from '@/contexts/AuthContext'
+import { BrowseSuggestions } from '@/components/browse/BrowseSuggestions'
 import { WorkCover } from '@/components/media/WorkCover'
 import { MEDIA_TYPE_LABELS } from '@/components/media/mediaTypes'
 import { MEDIA_TYPE_ORDER, selectClass } from '@/components/library/constants'
@@ -54,6 +55,14 @@ interface BrowsePageProps {
   onSelectMedia: (id: number) => void
 }
 
+// Book length by page count (Open Library gives the median of the editions).
+type BookLength = 'short' | 'medium' | 'long'
+const BOOK_LENGTHS: Record<BookLength, { label: string; min: number | null; max: number | null }> = {
+  short: { label: 'Krótkie (do 200 stron)', min: null, max: 200 },
+  medium: { label: 'Średnie (200–400)', min: 200, max: 400 },
+  long: { label: 'Długie (ponad 400)', min: 400, max: null },
+}
+
 export const BrowsePage = ({ initialMediaType = null, onSelectMedia }: BrowsePageProps) => {
   const { user } = useAuth()
 
@@ -62,6 +71,7 @@ export const BrowsePage = ({ initialMediaType = null, onSelectMedia }: BrowsePag
   const [genreKeys, setGenreKeys] = useState<string[]>([])
   const [yearFrom, setYearFrom] = useState('')
   const [yearTo, setYearTo] = useState('')
+  const [length, setLength] = useState<BookLength | null>(null)
   const [creator, setCreator] = useState('')
   const [tagId, setTagId] = useState<number | null>(null)
   // null: chosen automatically (the best match when searching, else the most popular).
@@ -89,6 +99,10 @@ export const BrowsePage = ({ initialMediaType = null, onSelectMedia }: BrowsePag
   const chosenGenres = genres.filter((genre) => genreKeys.includes(genre.key))
   const genreIds = chosenGenres.flatMap((genre) => genre.ids)
 
+  // Book length only counts while every chosen type is a book or a comic.
+  const booksOnly = mediaTypes.length > 0 && mediaTypes.every((type) => type === 'book' || type === 'comic')
+  const pages = booksOnly && length ? BOOK_LENGTHS[length] : { min: null, max: null }
+
   const filters = {
     search: searching ? term : undefined,
     media_types: mediaTypes,
@@ -96,6 +110,8 @@ export const BrowsePage = ({ initialMediaType = null, onSelectMedia }: BrowsePag
     genres: chosenGenres.length > 0 && genreIds.length === 0 ? [0] : genreIds,
     year_from: toYear(debouncedYearFrom),
     year_to: toYear(debouncedYearTo),
+    pages_min: pages.min,
+    pages_max: pages.max,
     creator: debouncedCreator || undefined,
     tag: user ? tagId : null,
     ordering: effectiveSort === 'match' ? undefined : effectiveSort,
@@ -176,6 +192,7 @@ export const BrowsePage = ({ initialMediaType = null, onSelectMedia }: BrowsePag
     chosenGenres.length > 0 ||
     yearFrom !== '' ||
     yearTo !== '' ||
+    (booksOnly && length !== null) ||
     creator.trim() !== '' ||
     tagId !== null
 
@@ -185,6 +202,7 @@ export const BrowsePage = ({ initialMediaType = null, onSelectMedia }: BrowsePag
     setGenreKeys([])
     setYearFrom('')
     setYearTo('')
+    setLength(null)
     setCreator('')
     setTagId(null)
   }
@@ -243,6 +261,28 @@ export const BrowsePage = ({ initialMediaType = null, onSelectMedia }: BrowsePag
         </div>
         {yearInvalid && <p className="text-xs text-[#8C6D53]">Wpisz rok czterema cyframi, np. 1999.</p>}
       </fieldset>
+
+      {booksOnly && (
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-2 text-xs font-bold tracking-wide text-[#7D6149] uppercase">Długość</legend>
+          <div className="flex flex-wrap gap-1.5">
+            {(Object.keys(BOOK_LENGTHS) as BookLength[]).map((value) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={length === value}
+                onClick={() => setLength((current) => (current === value ? null : value))}
+                className={chipClass(length === value)}
+              >
+                {BOOK_LENGTHS[value].label}
+              </button>
+            ))}
+          </div>
+          {length && (
+            <p className="text-xs text-[#8C6D53]">Tylko książki ze znaną liczbą stron.</p>
+          )}
+        </fieldset>
+      )}
 
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-2 text-xs font-bold tracking-wide text-[#7D6149] uppercase">
@@ -355,9 +395,14 @@ export const BrowsePage = ({ initialMediaType = null, onSelectMedia }: BrowsePag
             <p className="-mt-2 text-xs text-[#8C6D53]">Wpisz co najmniej {MIN_SEARCH_LENGTH} litery, aby wyszukać.</p>
           )}
 
+          {user && !searching && page === 1 && mediaTypes.length <= 1 && (
+            <BrowseSuggestions mediaType={mediaTypes[0] ?? null} onSelectMedia={onSelectMedia} />
+          )}
+
           <div className="flex items-baseline justify-between">
             <h2 className="text-lg font-bold text-[#3B2A1E]">
               Wyniki <span className="text-sm font-medium text-[#7D6149]">({count})</span>
+              {isLoading && works.length > 0 && <MouseLoader inline label="" size={20} className="ml-2" />}
             </h2>
             {hasFilters && (
               <Button variant="ghost" size="sm" onClick={resetFilters} className="gap-1 text-xs text-[#6B4423]">
@@ -449,6 +494,8 @@ export const BrowsePage = ({ initialMediaType = null, onSelectMedia }: BrowsePag
               genreNames={chosenGenres.map((genre) => genre.name)}
               yearFrom={toYear(debouncedYearFrom)}
               yearTo={toYear(debouncedYearTo)}
+              pagesMin={pages.min}
+              pagesMax={pages.max}
               shownIds={works.map((work) => work.id)}
               onSelectMedia={onSelectMedia}
             />

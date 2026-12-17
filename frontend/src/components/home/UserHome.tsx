@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Star, Bookmark, FolderHeart, Sparkles, ChevronRight, Eye, EyeOff, } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { worksApi, type Work } from "@/api/works";
+import { worksApi, type WorkSuggestion } from "@/api/works";
 import { libraryApi, type LibraryEntry, type LibraryStatus } from '@/api/library'
 import { WorkCover } from '@/components/media/WorkCover'
 import { MEDIA_TYPE_LABELS } from '@/components/media/mediaTypes'
@@ -9,6 +9,7 @@ import { FriendsFeed } from '@/components/social/FriendsFeed'
 import { worksLabel } from '@/utils/text'
 import { MouseLoader } from '@/components/layout/MouseLoader'
 import { Mascot } from '@/components/layout/Mascot'
+import { SuggestionsGrid } from '@/components/media/SuggestionsGrid'
 
 interface UserHomeProps {
   onSelectMedia?: (id: number) => void
@@ -19,17 +20,17 @@ interface UserHomeProps {
 export const UserHome = ({ onSelectMedia, onOpenProfile, onOpenLibrary }: UserHomeProps) => {
   const [showProgressBar, setShowProgressBar] = useState(true)
   const [entries, setEntries] = useState<LibraryEntry[]>([])
-  const [works, setWorks] = useState<Work[]>([])
+  const [suggestions, setSuggestions] = useState<WorkSuggestion[]>([])
   const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
     Promise.all([
       libraryApi.getMyLibrary().catch(() => [] as LibraryEntry[]),
-      worksApi.getAll().catch(() => [] as Work[]),
+      worksApi.getSuggested({ limit: 6 }).catch(() => [] as WorkSuggestion[]),
     ])
       .then(([libraryData, worksData]) => {
         setEntries(libraryData)
-        setWorks(worksData)
+        setSuggestions(worksData)
       })
       .finally(() => setIsLoading(false))
   }, [])
@@ -41,12 +42,6 @@ export const UserHome = ({ onSelectMedia, onOpenProfile, onOpenLibrary }: UserHo
   const recentActivities = [...entries]
     .sort((a, b) => b.id - a.id)
     .slice(0, 4)
-
-  // Rekomendacje: dzieła z /works/, których użytkownik jeszcze nie ma w bibliotece
-  const libraryWorkIds = new Set(entries.map((e) => e.work))
-  const recommendations = works
-    .filter((w) => !libraryWorkIds.has(w.id))
-    .slice(0, 6)
 
   // Dynamiczne liczniki list statusów z API
   const libraryLists: { id: LibraryStatus; name: string; count: number }[] = [
@@ -205,44 +200,27 @@ export const UserHome = ({ onSelectMedia, onOpenProfile, onOpenLibrary }: UserHo
 
         <FriendsFeed onSelectMedia={onSelectMedia} onOpenProfile={onOpenProfile} />
 
-        {/* MOŻE CI SIĘ SPODOBAĆ (REKOMENDACJE Z /works/) */}
+        {/* MOŻE CI SIĘ SPODOBAĆ (REKOMENDACJE Z /works/suggested/) */}
         <section className="rounded-xl border border-[#D5C5B2] bg-[#F3ECE1] p-5 shadow-xs">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-lg font-bold text-[#3B2A1E]">
               Może ci się spodobać (rekomendacje)
             </h2>
-            <span className="text-xs font-medium text-[#7D6149]">Odkryj z katalogu</span>
+            <span className="text-xs font-medium text-[#7D6149]">Na podstawie Twoich ocen</span>
           </div>
 
-          {recommendations.length === 0 ? (
+          {suggestions.length === 0 ? (
             <p className="py-4 text-center text-sm text-[#7D6149]">
               Brak nowych propozycji do wyświetlenia.
             </p>
           ) : (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-6">
-              {recommendations.map((item) => (
-                <article
-                  key={item.id}
-                  onClick={() => onSelectMedia?.(item.id)}
-                  className="group relative flex aspect-2/3 cursor-pointer flex-col justify-between overflow-hidden rounded-lg border border-[#CBB9A3] p-2 text-[#FAF6F0] shadow-xs transition-transform hover:-translate-y-1"
-                >
-                  <WorkCover cover={item.cover} title={item.title} mediaType={item.media_type} />
-                  <div className="absolute inset-0 bg-gradient-to-b from-stone-800/40 to-stone-950/85" />
-                  <span className="relative z-10 w-fit rounded bg-[#FAF6F0]/20 px-1.5 py-0.5 text-[10px] font-semibold backdrop-blur-xs">
-                    {MEDIA_TYPE_LABELS[item.media_type]}
-                  </span>
-                  <h3 className="relative z-10 line-clamp-2 text-xs leading-tight font-semibold text-[#FAF6F0]">
-                    {item.title}
-                  </h3>
-                </article>
-              ))}
-            </div>
+            <SuggestionsGrid items={suggestions} onSelectMedia={onSelectMedia} />
           )}
         </section>
       </div>
 
       {/* PRAWA KOLUMNA: BIBLIOTEKA */}
-      <aside className="relative flex flex-col justify-between rounded-xl border border-[#D5C5B2] bg-[#F3ECE1] p-5 shadow-xs lg:col-span-4">
+      <aside className="relative flex flex-col rounded-xl border border-[#D5C5B2] bg-[#F3ECE1] p-5 shadow-xs lg:col-span-4">
         <div>
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-xl font-bold text-[#3B2A1E]">Biblioteka</h2>
@@ -277,11 +255,12 @@ export const UserHome = ({ onSelectMedia, onOpenProfile, onOpenLibrary }: UserHo
           </div>
         </div>
 
-        <div className="flex flex-1 items-center justify-center py-4">
+        {/* Right under the lists; the note stays at the bottom of the card. */}
+        <div className="flex justify-center pt-4 pb-4">
           <Mascot className="w-full max-w-[220px]" />
         </div>
 
-        <div className="flex items-center gap-1.5 rounded-lg border border-dashed border-[#CBB9A3] bg-[#FAF6F0]/70 px-3 py-2 text-xs text-[#6E543E]">
+        <div className="mt-auto flex items-center gap-1.5 rounded-lg border border-dashed border-[#CBB9A3] bg-[#FAF6F0]/70 px-3 py-2 text-xs text-[#6E543E]">
           <Sparkles className="h-3.5 w-3.5 text-[#8C5A3C]" />
           Maskotka Nerdiary pilnuje Twoich półek
         </div>

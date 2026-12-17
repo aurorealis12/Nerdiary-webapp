@@ -12,8 +12,10 @@ from .base import (
     MAX_CREATORS,
     MAX_GENRES,
     MAX_RESULTS,
+    NO_FILTERS,
     ExternalWork,
     NotFound,
+    PopularFilters,
     Provider,
     ProviderDisabled,
     ProviderError,
@@ -203,8 +205,14 @@ class IGDBProvider(Provider):
             cache.set("external:igdb:genres", found, settings.EXTERNAL_GENRE_CACHE_SECONDS)
         return found
 
-    def popular(self, media_type: str, genres: list[str]) -> list[ExternalWork] | None:
+    def popular(
+        self, media_type: str, genres: list[str], filters: PopularFilters = NO_FILTERS
+    ) -> list[ExternalWork] | None:
         where = f"total_rating_count > {MIN_RATINGS}"
+        if filters.year_from:
+            where += f" & first_release_date >= {_year_start(filters.year_from)}"
+        if filters.year_to:
+            where += f" & first_release_date < {_year_start(filters.year_to + 1)}"
         if genres:
             ids = genre_names.match_ids(self._genres(), genres)
             if not ids:
@@ -244,3 +252,8 @@ class IGDBProvider(Provider):
             source_url=f"https://www.igdb.com/games/{slug}" if isinstance(slug, str) and SLUG.match(slug) else "",
             description=clean_text(item.get("summary")),
         )
+
+
+def _year_start(year: int) -> int:
+    """1 January of the year as a Unix time, the way IGDB stores dates."""
+    return int(datetime(max(1970, min(year, 3000)), 1, 1, tzinfo=timezone.utc).timestamp())

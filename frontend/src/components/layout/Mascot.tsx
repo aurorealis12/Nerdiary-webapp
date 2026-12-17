@@ -10,6 +10,9 @@ const MASCOT_BY_TYPE: Record<MediaType, string> = {
   music: 'mysz-muzyka',
 }
 
+// Raise after changing a file in public/maskotka, so browsers do not keep showing the old one.
+const MASCOT_VERSION = 2
+
 interface MascotProps {
   mediaType?: MediaType | null
   className?: string
@@ -19,7 +22,7 @@ interface MascotProps {
 // for people who ask their system for less motion.
 export const Mascot = ({ mediaType, className = '' }: MascotProps) => (
   <img
-    src={`/maskotka/${mediaType ? MASCOT_BY_TYPE[mediaType] : 'mysz'}.svg`}
+    src={`/maskotka/${mediaType ? MASCOT_BY_TYPE[mediaType] : 'mysz'}.svg?v=${MASCOT_VERSION}`}
     alt=""
     aria-hidden="true"
     draggable={false}

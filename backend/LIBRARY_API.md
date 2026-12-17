@@ -4,7 +4,7 @@ Log in as described in `AUTH_API.md`. Interactive docs: `/api/docs/`. Friends ar
 
 | Method | URL | Who | Description |
 |---|---|---|---|
-| GET | `/api/works/` | everyone | Catalogue (the browse page). Filters: `search`, `media_type`, `genre`, `year_from`, `year_to`, `creator`, `tag`, `ordering`, `mine=true`; see "Browse and search" |
+| GET | `/api/works/` | everyone | Catalogue (the browse page). Filters: `search`, `media_type`, `genre`, `year_from`, `year_to`, `pages_min`, `pages_max`, `creator`, `tag`, `ordering`, `mine=true`; see "Browse and search" |
 | GET | `/api/works/{id}/` | everyone | Guests can open catalogue works only |
 | POST | `/api/works/` | logged in | Add your own work, see "Your own works" |
 | PATCH, PUT, DELETE | `/api/works/{id}/` | author | Catalogue works are managed in Django admin |
@@ -140,6 +140,25 @@ series of this work that are not a part of any franchise. Both are empty for a w
 A review is the `review` text of a library entry, so it is written with `PATCH /api/library/{id}/`
 (or when adding the work). Everyone who is logged in can read it.
 
+- `GET /api/works/suggested/?type=&limit=` (logged in; `limit` 1-30, default 12): suggestions for you,
+  computed on each request in `library/recommendations.py`. Items:
+  `{work, score, reason, because: {id, title} | null, people}`, where `reason` is
+  `similar` (like `because`, a work you liked), `people` (liked by `people` users with a similar taste),
+  `popular` (most read by others) or `new` (the newest catalogue works, only to fill up the list).
+  - Taste: a rating of 5 is +1, 3 is 0, 1 is -1; without a rating finished is +0.5, in progress +0.3,
+    planned +0.2, dropped -0.5.
+  - Works: weighted features (creator and series 3, actor and genre 1, media type 0.5); distance =
+    Euclidean distance of the normalised vectors; similarity = inverse distance `1/(1+d)` scaled to 0-1.
+    Sharing only the media type is no likeness.
+  - People: distance = root mean square of the taste differences on at least 2 works both have;
+    similarity = inverse distance scaled to 0-1, times `n/(n+2)` for `n` works in common.
+  - Score = 0.6 * content + 0.4 * people. Works close to ones you rated low (negative content score)
+    are never suggested. Other people's entries on hidden lists and private works are never used.
+  - `?work={id}` (a catalogue work or your own): suggestions for that work's page. Score = 0.6 *
+    similarity to the work + 0.4 * the taste of people who liked it for the candidate (their tastes summed,
+    divided by their number + 1; another media type counts half). Reasons `similar` (because = the work)
+    or `also_liked` (`people` = how many of its fans liked it). Your low ratings still leave works out;
+    no popular or new works are added.
 - `GET /api/works/{id}/series/` (logged in, `external_live` throttle): the series of an imported work at
   its source, in order: `{name, source, results, unavailable}`. TMDB film collections ("Diuna – Kolekcja"
   without the word "Kolekcja"), IGDB game series (main games only, no DLCs, editions or ports),
@@ -180,6 +199,9 @@ A review is the `review` text of a library entry, so it is written with `PATCH /
 - `media_type`: one type or several, comma separated (`book,game`).
 - `genre`: a genre id; repeat it for several genres (`genre=1&genre=4`, a work with any of them).
 - `year_from`, `year_to`: the year of `release_date`, both ends included.
+- `pages_min`, `pages_max`: the book's page count (`BookDetails.page_count`), both ends included; works
+  without a known page count are left out. Books imported from Open Library get the median page count
+  of their editions.
 - `creator`: a name of someone credited on the work (author, director, artist...). All its
   words must match the same person. Accents are ignored.
 - `tag`: the id of one of your own tags; only the works you tagged in your library. Guests and
@@ -206,11 +228,14 @@ attributions and the rate limits are in `EXTERNAL_SOURCES.md`.
   503 with a Polish `detail` when the source is turned off (no key) or does not answer.
   `type=all` (the header search and "Przeglądaj") asks every source in parallel, at most 3 results per
   media type, and adds `unavailable`: the sources that are off or did not answer (no 503 then).
-- `GET /api/external/popular/?type=&type=&genre=` (login, 30/min): the most popular works at the sources,
+- `GET /api/external/popular/?type=&type=&genre=&year_from=&year_to=&pages_min=&pages_max=` (login, 30/min):
+  the most popular works at the sources,
   shown on "Przeglądaj" before anything is typed. `type` may repeat (movie, series, game, book, comic; none:
   the first four, 4 results each); `genre` are our genre names (any of them, at most 5), matched with each
   source's genres (Polish and English names). Music: no results (MusicBrainz has no popularity).
-  Returns `{results, unavailable}` with results shaped like the search.
+  Years narrow every source at the source; pages narrow books only. Books without chosen years are
+  those first published in the last ten years (all-time favourites are 19th century classics).
+  Returns `{results, unavailable}` with results shaped like the search; book results have `pages`.
 - `POST /api/external/import/` with `{source, external_id, media_type?}` (login, 20/min): gets or creates
   the catalogue work (201 created, 200 already there) and returns it like `GET /api/works/{id}/`.
   `media_type` only chooses between the types of the source (Open Library: `book` or `comic`).

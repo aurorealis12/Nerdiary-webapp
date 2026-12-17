@@ -142,6 +142,8 @@ export interface BrowseParams {
   genres?: number[]; // any of them
   year_from?: number | null;
   year_to?: number | null;
+  pages_min?: number | null; // books with a known page count only
+  pages_max?: number | null;
   creator?: string;
   tag?: number | null; // the user's own tag
   ordering?: WorkOrdering; // without it: the best match first when searching, else by title
@@ -190,7 +192,29 @@ export interface PaginatedResponse<T> {
   results: T[];
 }
 
+// Why a work is suggested (GET /works/suggested/).
+export type SuggestionReason = "similar" | "people" | "also_liked" | "popular" | "new";
+
+export interface WorkSuggestion {
+  work: WorkSummary;
+  score: number;
+  reason: SuggestionReason;
+  because: { id: number; title: string } | null; // the liked work it is most like
+  people: number; // people with a similar taste who liked it
+}
+
 export const worksApi = {
+  // GET /works/suggested/: works like the ones you liked and liked by people with a similar taste
+  // With `work`: suggestions for that work's page (works like it, liked by its fans).
+  getSuggested: (params?: { type?: MediaType; work?: number; limit?: number }) => {
+    const searchParams = new URLSearchParams();
+    if (params?.type) searchParams.set("type", params.type);
+    if (params?.work) searchParams.set("work", String(params.work));
+    if (params?.limit) searchParams.set("limit", String(params.limit));
+    const query = searchParams.toString();
+    return apiClient<WorkSuggestion[]>(`/works/suggested/${query ? `?${query}` : ""}`);
+  },
+
   // GET /works/?search=&media_type=&genre=
   getAll: async (params?: WorksQueryParams): Promise<Work[]> => {
     const searchParams = new URLSearchParams();
@@ -214,6 +238,8 @@ export const worksApi = {
     params.genres?.forEach((genre) => query.append("genre", String(genre)));
     if (params.year_from) query.set("year_from", String(params.year_from));
     if (params.year_to) query.set("year_to", String(params.year_to));
+    if (params.pages_min) query.set("pages_min", String(params.pages_min));
+    if (params.pages_max) query.set("pages_max", String(params.pages_max));
     if (params.creator) query.set("creator", params.creator);
     if (params.tag) query.set("tag", String(params.tag));
     if (params.ordering) query.set("ordering", params.ordering);
