@@ -142,6 +142,8 @@ class AuthApiTests(APITestCase):
             "auth-password-reset-confirm", {"uid": uid, "token": token, "password": password}
         )
 
+    # Fixed here, so a tunnel address in backend/.env does not change the link.
+    @override_settings(FRONTEND_URL="http://localhost:5173")
     def test_reset_request_sends_email_with_link(self):
         self.create_user()
         response = self.post("auth-password-reset", {"email": "ALICE@example.com"})
