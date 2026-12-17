@@ -6,8 +6,8 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from rest_framework.test import APITestCase
 
-from . import recommendations as rec
-from .models import Collection, CollectionEntry, Credit, Genre, LibraryEntry, Person, UserList, Work
+from .. import recommendations as rec
+from ..models import Collection, CollectionEntry, Credit, Genre, LibraryEntry, Person, UserList, Work
 
 User = get_user_model()
 
