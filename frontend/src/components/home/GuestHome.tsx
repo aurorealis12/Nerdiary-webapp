@@ -48,26 +48,39 @@ interface GuestHomeProps {
 export const GuestHome = ({ onSelectMedia }: GuestHomeProps) => {
   const [authModalOpen, setAuthModalOpen] = useState(false)
   const [authDefaultTab, setAuthDefaultTab] = useState<'login' | 'register'>('login')
-  const [works, setWorks] = useState<Work[]>([])
+  const [popularWorks, setPopularWorks] = useState<Work[]>([])
+  const [recentlyAdded, setRecentlyAdded] = useState<Work[]>([])
   const [isLoadingWorks, setIsLoadingWorks] = useState(true)
 
   useEffect(() => {
-    worksApi
-      .getAll()
-      .then((data) => setWorks(data))
-      .catch((err) => console.error('Błąd pobierania dzieł:', err))
-      .finally(() => setIsLoadingWorks(false))
+    let cancelled = false
+    // Popular: in the most libraries. Recently added: the newest works in the catalogue.
+    // A failed list stays empty and its section shows its empty state.
+    Promise.all([
+      worksApi
+        .browse({ ordering: 'popular' })
+        .then((data) => data.results.slice(0, 10))
+        .catch(() => [] as Work[]),
+      worksApi
+        .browse({ ordering: 'added' })
+        .then((data) => data.results.slice(0, 8))
+        .catch(() => [] as Work[]),
+    ])
+      .then(([popular, added]) => {
+        if (cancelled) return
+        setPopularWorks(popular)
+        setRecentlyAdded(added)
+      })
+      .finally(() => !cancelled && setIsLoadingWorks(false))
+    return () => {
+      cancelled = true
+    }
   }, [])
 
   const openAuthModal = (tab: 'login' | 'register') => {
     setAuthDefaultTab(tab)
     setAuthModalOpen(true)
   }
-
-  // The API has no average rating yet, so the first 10 catalogue works are shown.
-  const popularWorks = works.slice(0, 10)
-
-  const recentlyAdded = [...works].sort((a, b) => b.id - a.id).slice(0, 8)
 
   return (
     <div className="flex flex-col gap-6">
@@ -101,7 +114,7 @@ export const GuestHome = ({ onSelectMedia }: GuestHomeProps) => {
       <section className="rounded-xl border border-[#D5C5B2] bg-[#F3ECE1] p-5 shadow-xs">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-xl font-bold text-[#3B2A1E]">Popularne dzieła</h2>
-          <span className="text-xs font-medium text-[#7D6149]">Wybrane z katalogu</span>
+          <span className="text-xs font-medium text-[#7D6149]">Najczęściej w bibliotekach</span>
         </div>
 
         {isLoadingWorks ? (

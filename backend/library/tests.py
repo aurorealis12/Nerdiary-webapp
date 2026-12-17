@@ -1167,6 +1167,9 @@ class BrowseTests(BaseTests):
         self.assertEqual(
             self.found(ordering="new"), ["Wiedźmin 3: Dziki Gon", "Dune", "Hobbit", "Kind of Blue"]
         )
+        # The latest added work first.
+        added = Work.objects.filter(title__in=self.found()).order_by("-id").values_list("title", flat=True)
+        self.assertEqual(self.found(ordering="added"), list(added))
         for user in (self.alice, self.bob):
             LibraryEntry.objects.create(user=user, work=self.album)
         LibraryEntry.objects.create(user=self.alice, work=self.hobbit)

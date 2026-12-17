@@ -214,8 +214,8 @@ A review is the `review` text of a library entry, so it is written with `PATCH /
   words must match the same person. Accents are ignored.
 - `tag`: the id of one of your own tags; only the works you tagged in your library. Guests and
   other people's tags get no results.
-- `ordering`: `title` (A-Z), `new` (latest release first, works without a date last) or
-  `popular` (the most library entries). Without it the best match is first when there is a
+- `ordering`: `title` (A-Z), `new` (latest release first, works without a date last),
+  `added` (the latest added to the catalogue first) or `popular` (the most library entries). Without it the best match is first when there is a
   `search` (3+ characters), otherwise the order is by title.
 
 Wrong values (an unknown type or ordering, a year that is not a number) return 400.

@@ -134,7 +134,7 @@ export interface BrowseGenre {
 }
 
 // The browse page: every filter is optional. `search` is typo tolerant from 3 characters.
-export type WorkOrdering = "title" | "new" | "popular";
+export type WorkOrdering = "title" | "new" | "added" | "popular";
 
 export interface BrowseParams {
   search?: string;

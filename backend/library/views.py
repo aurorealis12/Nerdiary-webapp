@@ -152,7 +152,7 @@ FUZZY_SEARCH_MIN_LENGTH = 3
 # pg_trgm word similarity (0-1) between the search text and a title that still counts as a match.
 # 0.4 lets one swapped or missing letter through ("hobbti" -> "Hobbit") but not unrelated words.
 FUZZY_SEARCH_THRESHOLD = 0.4
-WORK_ORDERINGS = ("title", "new", "popular")
+WORK_ORDERINGS = ("title", "new", "added", "popular")
 
 
 # Letters that unicodedata does not split into a base letter and an accent.
@@ -271,9 +271,12 @@ def filter_works(queryset, params, user):
 
 def order_works(queryset, ordering, ranked):
     if ordering and ordering not in WORK_ORDERINGS:
-        raise ValidationError({"ordering": "Dozwolone sortowanie: title, new, popular."})
+        raise ValidationError({"ordering": "Dozwolone sortowanie: title, new, added, popular."})
     if ordering == "new":
         return queryset.order_by(F("release_date").desc(nulls_last=True), "title", "id")
+    if ordering == "added":
+        # Works have no creation date; ids grow with each new work.
+        return queryset.order_by("-id")
     if ordering == "popular":
         # A subquery, so the joins of the filters do not multiply the count.
         in_libraries = (
