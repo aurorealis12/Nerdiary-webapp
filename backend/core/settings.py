@@ -9,6 +9,8 @@ https://docs.djangoproject.com/en/6.1/topics/settings/
 For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
+import sys
+
 from decouple import config, Csv
 from pathlib import Path
 
@@ -40,7 +42,6 @@ INSTALLED_APPS = [
     'corsheaders',
     'rest_framework',
     'drf_spectacular',
-    'homepage',
     'accounts',
     'library',
     'core',
@@ -116,6 +117,11 @@ AUTH_PASSWORD_VALIDATORS = [
     },
 ]
 
+# Tests only: a fast hasher. Every test creates users and logs in, and the default
+# PBKDF2 hasher made most of the test time. Never used by the running app.
+if len(sys.argv) > 1 and sys.argv[1] == 'test':
+    PASSWORD_HASHERS = ['django.contrib.auth.hashers.MD5PasswordHasher']
+
 
 # Internationalization
 # https://docs.djangoproject.com/en/6.1/topics/i18n/
@@ -163,14 +169,15 @@ else:
         },
     }
 
+# Extra frontend origins, e.g. a temporary tunnel (ngrok): EXTRA_ORIGINS in .env,
+# comma separated, scheme and host only (https://example.ngrok-free.dev).
+EXTRA_ORIGINS = config('EXTRA_ORIGINS', default='', cast=Csv())
+
 CORS_ALLOWED_ORIGINS = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
     "http://127.0.0.1:3000",
-
-    "http://roundish-illusion-livable.ngrok-free.dev",
-
-
+    *EXTRA_ORIGINS,
 ]
 
 # Password reset emails. Without EMAIL_HOST in .env the email is printed in the runserver
@@ -178,7 +185,7 @@ CORS_ALLOWED_ORIGINS = [
 # the old EMAIL_* settings next to MAILERS.)
 DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default='Nerdiary <no-reply@nerdiary.local>')
 # Base address of the frontend, used in the reset link.
-FRONTEND_URL = config('FRONTEND_URL', default='https://roundish-illusion-livable.ngrok-free.dev')
+FRONTEND_URL = config('FRONTEND_URL', default='http://localhost:5173')
 PASSWORD_RESET_TIMEOUT = 60 * 60  # seconds
 
 # The frontend sends the session and CSRF cookies from another port.
@@ -186,12 +193,7 @@ CORS_ALLOW_CREDENTIALS = True
 CSRF_TRUSTED_ORIGINS = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
-
-    "http://roundish-illusion-livable.ngrok-free.dev",
-   
-    "https://roundish-illusion-livable.ngrok-free.dev/api",
-    "https://roundish-illusion-livable.ngrok-free.dev",
-
+    *EXTRA_ORIGINS,
 ]
 
 REST_FRAMEWORK = {
@@ -208,6 +210,8 @@ REST_FRAMEWORK = {
         'register': '20/hour',
         'password_reset': '5/hour',
         'password_reset_confirm': '20/hour',
+        'password_change': '10/hour',
+        'username_change': '10/hour',
         'external_search': '30/min',
         'external_import': '20/min',
         'external_live': '60/min',
@@ -220,13 +224,6 @@ SPECTACULAR_SETTINGS = {
     'VERSION': '1.0.0',
     'SERVE_INCLUDE_SCHEMA': False,
 }
-ALLOWED_HOSTS = [
-    "localhost",
-    "127.0.0.1",
-
-    "roundish-illusion-livable.ngrok-free.dev",
-
-]
 
 # External catalogue (see EXTERNAL_SOURCES.md). A missing key turns that provider off.
 TMDB_API_KEY = config('TMDB_API_KEY', default='')

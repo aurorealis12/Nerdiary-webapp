@@ -114,9 +114,6 @@ class AuthApiTests(APITestCase):
         self.assertEqual(self.post("auth-logout").status_code, 204)
         self.assertEqual(self.me().status_code, 403)
 
-    def test_home_stays_public(self):
-        self.assertEqual(self.client.get(reverse("home-data")).status_code, 200)
-
     # Polish messages
 
     def test_error_messages_are_in_polish(self):
@@ -145,6 +142,8 @@ class AuthApiTests(APITestCase):
             "auth-password-reset-confirm", {"uid": uid, "token": token, "password": password}
         )
 
+    # Fixed here, so a tunnel address in backend/.env does not change the link.
+    @override_settings(FRONTEND_URL="http://localhost:5173")
     def test_reset_request_sends_email_with_link(self):
         self.create_user()
         response = self.post("auth-password-reset", {"email": "ALICE@example.com"})

@@ -41,6 +41,8 @@ const INFO_SECTIONS = [
   },
 ]
 
+const LOAD_ERROR = 'Nie udało się załadować dzieł. Sprawdź połączenie i odśwież stronę.'
+
 interface GuestHomeProps {
   onSelectMedia?: (id: number) => void
 }
@@ -48,15 +50,38 @@ interface GuestHomeProps {
 export const GuestHome = ({ onSelectMedia }: GuestHomeProps) => {
   const [authModalOpen, setAuthModalOpen] = useState(false)
   const [authDefaultTab, setAuthDefaultTab] = useState<'login' | 'register'>('login')
-  const [works, setWorks] = useState<Work[]>([])
+  const [popularWorks, setPopularWorks] = useState<Work[]>([])
+  const [recentlyAdded, setRecentlyAdded] = useState<Work[]>([])
   const [isLoadingWorks, setIsLoadingWorks] = useState(true)
+  // A section whose list could not be loaded says so instead of "no works".
+  const [popularFailed, setPopularFailed] = useState(false)
+  const [addedFailed, setAddedFailed] = useState(false)
 
   useEffect(() => {
-    worksApi
-      .getAll()
-      .then((data) => setWorks(data))
-      .catch((err) => console.error('Błąd pobierania dzieł:', err))
-      .finally(() => setIsLoadingWorks(false))
+    let cancelled = false
+    // Popular: in the most libraries. Recently added: the newest works in the catalogue.
+    // `null` marks a list that failed to load.
+    Promise.all([
+      worksApi
+        .browse({ ordering: 'popular' })
+        .then((data) => data.results.slice(0, 10))
+        .catch(() => null),
+      worksApi
+        .browse({ ordering: 'added' })
+        .then((data) => data.results.slice(0, 8))
+        .catch(() => null),
+    ])
+      .then(([popular, added]) => {
+        if (cancelled) return
+        setPopularWorks(popular ?? [])
+        setRecentlyAdded(added ?? [])
+        setPopularFailed(popular === null)
+        setAddedFailed(added === null)
+      })
+      .finally(() => !cancelled && setIsLoadingWorks(false))
+    return () => {
+      cancelled = true
+    }
   }, [])
 
   const openAuthModal = (tab: 'login' | 'register') => {
@@ -64,14 +89,9 @@ export const GuestHome = ({ onSelectMedia }: GuestHomeProps) => {
     setAuthModalOpen(true)
   }
 
-  // The API has no average rating yet, so the first 10 catalogue works are shown.
-  const popularWorks = works.slice(0, 10)
-
-  const recentlyAdded = [...works].sort((a, b) => b.id - a.id).slice(0, 8)
-
   return (
     <div className="flex flex-col gap-6">
-      {/* BANER POWITALNY (CTA) */}
+      {/* Welcome banner (call to action) */}
       <section className="rounded-xl border border-[#D5C5B2] bg-[#F3ECE1] px-6 py-5 shadow-xs">
         <h1 className="text-center text-lg font-bold text-[#3B2A1E] sm:text-xl">
           Załóż swoją wirtualną bibliotekę z Nerdiary już dzisiaj!
@@ -97,17 +117,19 @@ export const GuestHome = ({ onSelectMedia }: GuestHomeProps) => {
         </div>
       </section>
 
-      {/* SEKCJA 1: POPULARNE DZIEŁA */}
+      {/* Section 1: popular works */}
       <section className="rounded-xl border border-[#D5C5B2] bg-[#F3ECE1] p-5 shadow-xs">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-xl font-bold text-[#3B2A1E]">Popularne dzieła</h2>
-          <span className="text-xs font-medium text-[#7D6149]">Wybrane z katalogu</span>
+          <span className="text-xs font-medium text-[#7D6149]">Najczęściej w bibliotekach</span>
         </div>
 
         {isLoadingWorks ? (
           <div className="py-6 text-center text-sm"><MouseLoader label="Ładowanie katalogu..." /></div>
         ) : popularWorks.length === 0 ? (
-          <p className="py-6 text-center text-sm text-[#7D6149]">Brak dzieł w bazie.</p>
+          <p role={popularFailed ? 'alert' : undefined} className="py-6 text-center text-sm text-[#7D6149]">
+            {popularFailed ? LOAD_ERROR : 'Brak dzieł w bazie.'}
+          </p>
         ) : (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-5 lg:grid-cols-10">
             {popularWorks.map((item, index) => (
@@ -139,7 +161,7 @@ export const GuestHome = ({ onSelectMedia }: GuestHomeProps) => {
         )}
       </section>
 
-      {/* SEKCJA 2: OSTATNIO DODANE */}
+      {/* Section 2: recently added */}
       <section className="rounded-xl border border-[#D5C5B2] bg-[#F3ECE1] p-5 shadow-xs">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-xl font-bold text-[#3B2A1E]">Ostatnio dodane</h2>
@@ -149,7 +171,9 @@ export const GuestHome = ({ onSelectMedia }: GuestHomeProps) => {
         {isLoadingWorks ? (
           <div className="py-6 text-center text-sm"><MouseLoader label="Ładowanie nowości..." /></div>
         ) : recentlyAdded.length === 0 ? (
-          <p className="py-6 text-center text-sm text-[#7D6149]">Brak dzieł w bazie.</p>
+          <p role={addedFailed ? 'alert' : undefined} className="py-6 text-center text-sm text-[#7D6149]">
+            {addedFailed ? LOAD_ERROR : 'Brak dzieł w bazie.'}
+          </p>
         ) : (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
             {recentlyAdded.map((item) => (
@@ -173,7 +197,7 @@ export const GuestHome = ({ onSelectMedia }: GuestHomeProps) => {
         )}
       </section>
 
-      {/* SEKCJE INFORMACYJNE */}
+      {/* About the app */}
       <div className="flex flex-col gap-4">
         {INFO_SECTIONS.map(({ title, description, icon: Icon }) => (
           <Card

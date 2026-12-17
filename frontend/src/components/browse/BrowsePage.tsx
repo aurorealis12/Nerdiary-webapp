@@ -26,7 +26,8 @@ import { Mascot } from '@/components/layout/Mascot'
 // The server is typo tolerant from 3 characters; shorter text would find too much.
 const MIN_SEARCH_LENGTH = 3
 
-type SortChoice = WorkOrdering | 'match'
+// `added` is used on the guest home page only.
+type SortChoice = Exclude<WorkOrdering, 'added'> | 'match'
 
 const SORT_LABELS: Record<SortChoice, string> = {
   match: 'Najlepiej dopasowane',

@@ -73,22 +73,33 @@ const unwrapList = <T>(data: T[] | PaginatedResponse<T>): T[] =>
 // A safety net against an endless loop: 50 pages is 1000 entries.
 const MAX_PAGES = 50;
 
-// Reads every page of a paginated endpoint.
-const getAllPages = async <T>(path: string): Promise<T[]> => {
+// The loaded entries and how many there are in all; `total` is larger than
+// `entries.length` only when the page limit cut the list short.
+export interface LoadedEntries {
+  entries: LibraryEntry[];
+  total: number;
+}
+
+// Reads every page of a paginated endpoint, up to MAX_PAGES.
+const getAllPages = async (path: string): Promise<LoadedEntries> => {
   const separator = path.includes("?") ? "&" : "?";
-  const items: T[] = [];
+  const entries: LibraryEntry[] = [];
+  let total = 0;
   for (let page = 1; page <= MAX_PAGES; page += 1) {
-    const data = await apiClient<T[] | PaginatedResponse<T>>(`${path}${separator}page=${page}`);
-    if (Array.isArray(data)) return data;
-    items.push(...(data.results ?? []));
+    const data = await apiClient<LibraryEntry[] | PaginatedResponse<LibraryEntry>>(
+      `${path}${separator}page=${page}`
+    );
+    if (Array.isArray(data)) return { entries: data, total: data.length };
+    entries.push(...(data.results ?? []));
+    total = data.count ?? entries.length;
     if (!data.next) break;
   }
-  return items;
+  return { entries, total: Math.max(total, entries.length) };
 };
 
 export const libraryApi = {
-  // Moja biblioteka: GET, POST /library/, PATCH, DELETE /library/{id}/
-  getMyLibrary: () => getAllPages<LibraryEntry>("/library/"),
+  // The user's own library: GET, POST /library/, PATCH, DELETE /library/{id}/
+  getMyLibrary: () => getAllPages("/library/"),
 
   // The entry for one work, or null when it is not in the library.
   findByWork: async (workId: number): Promise<LibraryEntry | null> => {
@@ -115,9 +126,9 @@ export const libraryApi = {
       method: "DELETE",
     }),
 
-  // Biblioteki innych: GET /users/{username}/library/
+  // Other users' libraries: GET /users/{username}/library/
   getUserLibrary: (username: string) =>
-    getAllPages<LibraryEntry>(`/users/${encodeURIComponent(username)}/library/`),
+    getAllPages(`/users/${encodeURIComponent(username)}/library/`),
 
   // Listy: GET, POST /lists/, PATCH, DELETE /lists/{id}/ (not paginated)
   getLists: async (): Promise<UserList[]> => {

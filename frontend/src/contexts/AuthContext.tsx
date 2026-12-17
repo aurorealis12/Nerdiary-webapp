@@ -19,7 +19,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   const checkSession = async () => {
     try {
-      // Pobieramy token CSRF na start, aby działały żądania POST
+      // Get the CSRF token at start, so that POST requests work
       await authApi.getCsrfToken();
       const userData = await authApi.getMe();
       setUser(userData);

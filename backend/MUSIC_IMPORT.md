@@ -6,8 +6,8 @@
 ```powershell
 # Check what would happen, nothing is written
 .\.venv\Scripts\python.exe manage.py import_albums releases.jsonl.xz --limit 1000 --dry-run
-# Import 1000 albums that have a genre, without tracks, then covers
-.\.venv\Scripts\python.exe manage.py import_albums releases.jsonl.xz --limit 1000 --only-with-genres
+# Import 1000 albums that have a genre, without tracks, with links to their covers
+.\.venv\Scripts\python.exe manage.py import_albums releases.jsonl.xz --limit 1000 --only-with-genres --skip-tracks --link-covers
 ```
 
 | Option | Meaning |

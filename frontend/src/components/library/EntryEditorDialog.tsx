@@ -308,7 +308,7 @@ export const EntryEditorDialog = ({
                     aria-label="Nazwa nowej listy"
                     className="h-8"
                   />
-                  <Button type="button" variant="outline" size="icon" onClick={() => void addList()} title="Dodaj listę">
+                  <Button type="button" variant="outline" size="icon" onClick={() => void addList()} title="Dodaj listę" aria-label="Dodaj listę">
                     <Plus />
                   </Button>
                 </div>
@@ -352,7 +352,7 @@ export const EntryEditorDialog = ({
                     aria-label="Nazwa nowego tagu"
                     className="h-8"
                   />
-                  <Button type="button" variant="outline" size="icon" onClick={() => void addTag()} title="Dodaj tag">
+                  <Button type="button" variant="outline" size="icon" onClick={() => void addTag()} title="Dodaj tag" aria-label="Dodaj tag">
                     <Plus />
                   </Button>
                 </div>

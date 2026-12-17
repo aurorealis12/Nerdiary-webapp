@@ -5,7 +5,7 @@ Log in as described in `AUTH_API.md`. Interactive docs: `/api/docs/`. Friends ar
 | Method | URL | Who | Description |
 |---|---|---|---|
 | GET | `/api/works/` | everyone | Catalogue (the browse page). Filters: `search`, `media_type`, `genre`, `year_from`, `year_to`, `pages_min`, `pages_max`, `creator`, `tag`, `ordering`, `mine=true`; see "Browse and search" |
-| GET | `/api/works/{id}/` | everyone | Guests can open catalogue works only |
+| GET | `/api/works/{id}/` | everyone | Catalogue works; your own works only for you (404 for others) |
 | POST | `/api/works/` | logged in | Add your own work, see "Your own works" |
 | PATCH, PUT, DELETE | `/api/works/{id}/` | author | Catalogue works are managed in Django admin |
 | GET | `/api/genres/` | everyone | All genres (not paginated) |
@@ -126,6 +126,10 @@ The author can `PATCH` the work. Sending `creators` replaces them, leaving it ou
 changing `media_type` changes their role). A user can add 200 works. Own works are not in the shared
 catalogue: list them with `?mine=true`.
 
+Own works are private. Other people get 404 for them and never see them or their entries: not in
+the owner's library, profile (counts, activity, reviews), lists, feed, "friends who have it",
+suggestions or universes.
+
 ## Franchises
 
 A franchise (universe, for example "Wiedźmin") contains collections (series: the book cycle, the games,
@@ -214,8 +218,8 @@ A review is the `review` text of a library entry, so it is written with `PATCH /
   words must match the same person. Accents are ignored.
 - `tag`: the id of one of your own tags; only the works you tagged in your library. Guests and
   other people's tags get no results.
-- `ordering`: `title` (A-Z), `new` (latest release first, works without a date last) or
-  `popular` (the most library entries). Without it the best match is first when there is a
+- `ordering`: `title` (A-Z), `new` (latest release first, works without a date last),
+  `added` (the latest added to the catalogue first) or `popular` (the most library entries). Without it the best match is first when there is a
   `search` (3+ characters), otherwise the order is by title.
 
 Wrong values (an unknown type or ordering, a year that is not a number) return 400.
@@ -264,8 +268,8 @@ until the sender, recipient or work is deleted.
 
 ## Not covered yet
 
-Suggestions based on your library, other media-specific details (for example page count), editing
-credits, average ratings. Replaced or deleted cover files stay on disk.
+Editing the credits of catalogue works (own works set theirs with `creators`), average ratings.
+Replaced or deleted cover files stay on disk.
 
 ## Tests
 

@@ -271,7 +271,29 @@ class FranchiseSummarySerializer(serializers.ModelSerializer):
         fields = ["id", "name"]
 
 
-class TagSerializer(serializers.ModelSerializer):
+class UniqueNameMixin:
+    """Two requests with the same new name can both pass validate_name(); the database
+    constraint then stops the second one, which gets the same 400 instead of a 500."""
+
+    duplicate_name_message = ""
+
+    def _save_unique(self, save):
+        try:
+            with transaction.atomic():
+                return save()
+        except IntegrityError:
+            raise serializers.ValidationError({"name": [self.duplicate_name_message]})
+
+    def create(self, validated_data):
+        return self._save_unique(lambda: super(UniqueNameMixin, self).create(validated_data))
+
+    def update(self, instance, validated_data):
+        return self._save_unique(lambda: super(UniqueNameMixin, self).update(instance, validated_data))
+
+
+class TagSerializer(UniqueNameMixin, serializers.ModelSerializer):
+    duplicate_name_message = "Masz już tag o tej nazwie."
+
     class Meta:
         model = Tag
         fields = ["id", "name"]
@@ -283,7 +305,7 @@ class TagSerializer(serializers.ModelSerializer):
         if self.instance:
             tags = tags.exclude(pk=self.instance.pk)
         if tags.exists():
-            raise serializers.ValidationError("Masz już tag o tej nazwie.")
+            raise serializers.ValidationError(self.duplicate_name_message)
         return value
 
 
@@ -298,7 +320,8 @@ class OwnTagField(serializers.PrimaryKeyRelatedField):
 MAX_LISTS_PER_USER = 50
 
 
-class UserListSerializer(serializers.ModelSerializer):
+class UserListSerializer(UniqueNameMixin, serializers.ModelSerializer):
+    duplicate_name_message = "Masz już listę o tej nazwie."
     entry_count = serializers.SerializerMethodField()
 
     class Meta:
@@ -317,7 +340,7 @@ class UserListSerializer(serializers.ModelSerializer):
         if self.instance:
             lists = lists.exclude(pk=self.instance.pk)
         if lists.exists():
-            raise serializers.ValidationError("Masz już listę o tej nazwie.")
+            raise serializers.ValidationError(self.duplicate_name_message)
         if not self.instance and UserList.objects.filter(owner=user).count() >= MAX_LISTS_PER_USER:
             raise serializers.ValidationError(f"Możesz mieć najwyżej {MAX_LISTS_PER_USER} list.")
         return value

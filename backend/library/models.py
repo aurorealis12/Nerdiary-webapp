@@ -52,7 +52,7 @@ class Work(models.Model):
     # Used when there is no uploaded cover; nothing is copied to our disk.
     cover_url = models.URLField(max_length=300, blank=True, editable=False)
     # Empty for catalogue works, set for works added by a user.
-    # User works are visible to everyone, but only the author can add them to a library.
+    # User works are private: only the author sees them and can add them to a library.
     # CASCADE: SET_NULL would turn them into catalogue works when the author is deleted.
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True,
@@ -365,12 +365,15 @@ class LibraryEntry(models.Model):
 
 
 def visible_to(entries, viewer):
-    """Library entries as `viewer` may see them: other people never see what is on a hidden list.
+    """Library entries as `viewer` may see them: other people never see what is on a hidden list,
+    nor the owner's own works (works they added by hand are private).
 
     An entry on a hidden list is hidden even when it is also on a public one.
     """
     on_hidden_list = UserList.objects.filter(entries=models.OuterRef("pk"), is_public=False)
-    return entries.filter(Q(user_id=viewer.id) | ~models.Exists(on_hidden_list))
+    return entries.filter(
+        Q(user_id=viewer.id) | (Q(work__created_by__isnull=True) & ~models.Exists(on_hidden_list))
+    )
 
 
 class Recommendation(models.Model):

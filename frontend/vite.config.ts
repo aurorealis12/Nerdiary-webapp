@@ -1,4 +1,4 @@
-import path from 'path'
+import { fileURLToPath } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
@@ -8,7 +8,8 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, './src')
+      // An ES module has no __dirname; the path comes from this file's URL.
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
     }
   },
   server: {

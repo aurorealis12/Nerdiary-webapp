@@ -110,10 +110,10 @@ export const TagManagerDialog = ({ tags, onTagsChange, onClose }: TagManagerDial
                           aria-label="Nowa nazwa tagu"
                           className="h-7"
                         />
-                        <Button variant="ghost" size="icon-sm" onClick={() => handleRename(tag)} title="Zapisz">
+                        <Button variant="ghost" size="icon-sm" onClick={() => handleRename(tag)} title="Zapisz" aria-label="Zapisz">
                           <Check />
                         </Button>
-                        <Button variant="ghost" size="icon-sm" onClick={() => setEditingId(null)} title="Anuluj">
+                        <Button variant="ghost" size="icon-sm" onClick={() => setEditingId(null)} title="Anuluj" aria-label="Anuluj">
                           <X />
                         </Button>
                       </>
@@ -135,6 +135,7 @@ export const TagManagerDialog = ({ tags, onTagsChange, onClose }: TagManagerDial
                               variant="ghost"
                               size="icon-sm"
                               title="Zmień nazwę"
+                              aria-label="Zmień nazwę"
                               onClick={() => {
                                 setEditingId(tag.id)
                                 setEditingName(tag.name)
@@ -146,6 +147,7 @@ export const TagManagerDialog = ({ tags, onTagsChange, onClose }: TagManagerDial
                               variant="ghost"
                               size="icon-sm"
                               title="Usuń tag"
+                              aria-label="Usuń tag"
                               onClick={() => setConfirmDeleteId(tag.id)}
                             >
                               <Trash2 />

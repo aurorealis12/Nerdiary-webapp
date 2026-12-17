@@ -12,13 +12,13 @@ from django.test import SimpleTestCase, override_settings
 from django.urls import reverse
 from rest_framework.test import APITestCase
 
-from .models import BookDetails, Credit, Genre, MusicDetails, Person, Work
-from .providers import NotFound, ProviderError, http
-from .providers.igdb import TOKEN_CACHE_KEY, IGDBProvider, apicalypse_text
-from .providers.musicbrainz import MusicBrainzProvider, lucene_text
-from .providers.openlibrary import OpenLibraryProvider
-from .providers import genres
-from .providers.tmdb import TMDBProvider
+from ..models import BookDetails, Credit, Genre, MusicDetails, Person, Work
+from ..providers import NotFound, ProviderError, http
+from ..providers.igdb import TOKEN_CACHE_KEY, IGDBProvider, apicalypse_text
+from ..providers.musicbrainz import MusicBrainzProvider, lucene_text
+from ..providers.openlibrary import OpenLibraryProvider
+from ..providers import genres
+from ..providers.tmdb import TMDBProvider
 
 User = get_user_model()
 
@@ -584,7 +584,7 @@ class SearchAllTests(ExternalTestCase):
 
 class GenreMatchingTests(SimpleTestCase):
     def test_keys(self):
-        from .providers import genres
+        from ..providers import genres
 
         self.assertEqual(genres.key("Przygodowy"), "adventure")
         self.assertEqual(genres.key("Kryminał"), "crime")
@@ -595,13 +595,13 @@ class GenreMatchingTests(SimpleTestCase):
         self.assertIn("rpg", genres.keys_of_source_name("Role-playing (RPG)"))
 
     def test_wanted_keys_are_limited(self):
-        from .providers import genres
+        from ..providers import genres
 
         self.assertEqual(genres.wanted_keys(["Fantasy", "fantasy", "x" * 60, 5, "", "Akcja"]), ["fantasy", "action"])
         self.assertEqual(len(genres.wanted_keys([f"g{i}" for i in range(20)])), 5)
 
     def test_match_ids(self):
-        from .providers import genres
+        from ..providers import genres
 
         source = [(1, "Akcja"), (2, "Sci-Fi & Fantasy"), (3, "Dramat")]
         self.assertEqual(genres.match_ids(source, ["fantasy", "action"]), [1, 2])

@@ -22,7 +22,6 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 urlpatterns = [
     path('admin/', admin.site.urls),
-    path('api/home/', include('homepage.urls')),
     path('api/auth/', include('accounts.urls')),
     path('api/', include('library.urls')),
     path('api/schema/', SpectacularAPIView.as_view(), name='schema'),

@@ -68,6 +68,8 @@ interface LibraryPageProps {
 export const LibraryPage = ({ onSelectMedia, initialStatus = null, onStatusChange }: LibraryPageProps) => {
   const { lists, setLists, tags, setTags, error: metaError } = useLibraryMeta()
   const [entries, setEntries] = useState<LibraryEntry[]>([])
+  // Set when loading stopped at the page limit: how many entries were shown out of how many.
+  const [cutShort, setCutShort] = useState<{ shown: number; total: number } | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -93,7 +95,12 @@ export const LibraryPage = ({ onSelectMedia, initialStatus = null, onStatusChang
     libraryApi
       .getMyLibrary()
       .then((loaded) => {
-        setEntries(loaded)
+        setEntries(loaded.entries)
+        setCutShort(
+          loaded.total > loaded.entries.length
+            ? { shown: loaded.entries.length, total: loaded.total }
+            : null,
+        )
         setError(null)
       })
       .catch((err) => setError(describeApiError(err)))
@@ -233,6 +240,13 @@ export const LibraryPage = ({ onSelectMedia, initialStatus = null, onStatusChang
         <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error ?? metaError}</div>
       )}
 
+      {cutShort && (
+        <div role="status" className="rounded-md border border-[#D5C5B2] bg-[#FAF6F0] p-3 text-sm text-[#4A3525]">
+          Biblioteka jest bardzo duża: pokazujemy pierwsze {cutShort.shown} z {cutShort.total} wpisów.
+          Liczniki, filtry i wyszukiwanie obejmują tylko pokazane wpisy.
+        </div>
+      )}
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="lg:col-span-3">
           <ListsPanel
@@ -249,7 +263,7 @@ export const LibraryPage = ({ onSelectMedia, initialStatus = null, onStatusChang
         </div>
 
         <section className="flex flex-col gap-4 lg:col-span-9">
-          {/* PASEK FILTRÓW */}
+          {/* Filter bar */}
           <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#D5C5B2] bg-[#F3ECE1] p-3">
             <div className="w-full">
               <MediaTypeChips value={mediaTypes} onChange={setMediaTypes} />
@@ -321,6 +335,7 @@ export const LibraryPage = ({ onSelectMedia, initialStatus = null, onStatusChang
                 variant="ghost"
                 size="icon"
                 title="Widok rozszerzony"
+                aria-label="Widok rozszerzony"
                 aria-pressed={view === 'expanded'}
                 onClick={() => changeView('expanded')}
                 className={`rounded-none ${view === 'expanded' ? 'bg-[#6B4423] text-[#FAF6F0] hover:bg-[#54341A] hover:text-[#FAF6F0]' : 'bg-[#FAF6F0]'}`}
@@ -331,6 +346,7 @@ export const LibraryPage = ({ onSelectMedia, initialStatus = null, onStatusChang
                 variant="ghost"
                 size="icon"
                 title="Widok kompaktowy"
+                aria-label="Widok kompaktowy"
                 aria-pressed={view === 'compact'}
                 onClick={() => changeView('compact')}
                 className={`rounded-none ${view === 'compact' ? 'bg-[#6B4423] text-[#FAF6F0] hover:bg-[#54341A] hover:text-[#FAF6F0]' : 'bg-[#FAF6F0]'}`}
