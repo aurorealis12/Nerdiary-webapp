@@ -189,7 +189,8 @@ CSRF_TRUSTED_ORIGINS = [
 
     "http://roundish-illusion-livable.ngrok-free.dev",
    
-    "https://roundish-illusion-livable.ngrok-free.dev/api"
+    "https://roundish-illusion-livable.ngrok-free.dev/api",
+    "https://roundish-illusion-livable.ngrok-free.dev",
 
 ]
 
