@@ -27,6 +27,9 @@ class ExternalLiveThrottle(UserRateThrottle):
 
 
 UNAVAILABLE_MESSAGE = "Źródło {name} jest teraz niedostępne. Spróbuj później albo dodaj dzieło ręcznie."
+IMPORT_LIMIT_MESSAGE = (
+    "W ciągu doby można dodać z internetu {limit} nowych dzieł. Spróbuj później albo dodaj dzieło ręcznie."
+)
 
 
 class ExternalResultSerializer(serializers.Serializer):
@@ -215,7 +218,15 @@ class ExternalImportView(APIView):
         if not isinstance(external_id, str) or not isinstance(media_type, str):
             return Response({"external_id": ["Nieprawidłowy identyfikator."]}, status=status.HTTP_400_BAD_REQUEST)
         try:
-            work, created = external.import_work(source, external_id.strip(), media_type)
+            work, created = external.import_work(source, external_id.strip(), media_type, user=request.user)
+        except external.ImportLimitReached as error:
+            return Response(
+                {
+                    "detail": IMPORT_LIMIT_MESSAGE.format(limit=error.limit),
+                    "code": "import_limit",
+                },
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
         except NotFound:
             return Response({"detail": "Nie znaleziono tego dzieła w źródle."}, status=status.HTTP_404_NOT_FOUND)
         except external.Unavailable:
