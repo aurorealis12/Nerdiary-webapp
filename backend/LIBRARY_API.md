@@ -253,6 +253,8 @@ attributions and the rate limits are in `EXTERNAL_SOURCES.md`.
   the catalogue work (201 created, 200 already there) and returns it like `GET /api/works/{id}/`.
   `media_type` only chooses between the types of the source (Open Library: `book` or `comic`).
   404 for an id the source does not know (or that has a wrong shape), 503 as above.
+  A user may add at most `EXTERNAL_IMPORT_DAILY_LIMIT` (200) **new** works in 24 hours; works already in
+  the catalogue do not count. Over the limit: 429 with `{"detail": "...", "code": "import_limit"}`.
 - `GET /api/works/{id}/external/` (public, 60/min): `{source, external_id, available, description,
   cover, source_url}` fetched live and cached for `EXTERNAL_LIVE_CACHE_SECONDS` (5 minutes). When the
   source is off or down, `available` is false and `cover` is the stored link. 404 for works without

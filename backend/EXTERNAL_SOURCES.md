@@ -30,6 +30,9 @@ Search results use `EXTERNAL_SEARCH_CACHE_SECONDS` (also short). Both can be cha
   redirects are not followed, ids are checked against a pattern before they go into an address.
   MusicBrainz and Open Library calls are spaced (1/s and 3/s per process), IGDB 4/s.
 - Search, import and the live cache: `library/external.py`; endpoints in `LIBRARY_API.md`.
+- The database has a size limit, so one user may add at most `EXTERNAL_IMPORT_DAILY_LIMIT` (200) new works
+  in 24 hours (0 turns it off). Works already in the catalogue do not count. `Work.imported_by` and
+  `imported_at` record who added a work and when; they are never shown in the API.
 - A source that fails is not asked again for `EXTERNAL_FAILURE_CACHE_SECONDS` (60 s). Before that, a source
   that times out, cannot be reached or answers 429, 502, 503 or 504 (busy, e.g. MusicBrainz's whole
   server) is asked once more after a second.

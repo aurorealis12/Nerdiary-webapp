@@ -71,6 +71,13 @@ class Work(models.Model):
     # the cover link are fetched live from the source, see EXTERNAL_SOURCES.md.
     external_source = models.CharField(max_length=12, choices=ExternalSource, blank=True, editable=False)
     external_id = models.CharField(max_length=64, blank=True, editable=False)
+    # Who added an imported work to the catalogue, and when: the daily import limit counts these.
+    # Never shown in the API. SET_NULL: the work stays in the catalogue when the user is deleted.
+    imported_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, editable=False,
+        on_delete=models.SET_NULL, related_name="imported_works",
+    )
+    imported_at = models.DateTimeField(null=True, blank=True, editable=False)
 
     class Meta:
         # Trigram indexes (pg_trgm) for `title__icontains`, which Django turns into UPPER(title) LIKE ...
