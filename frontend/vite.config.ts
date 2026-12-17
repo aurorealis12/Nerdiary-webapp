@@ -10,5 +10,17 @@ export default defineConfig({
     alias: {
       '@': path.resolve(__dirname, './src')
     }
-  }
+  },
+  server: {
+    host: '0.0.0.0',
+    allowedHosts: [
+      'roundish-illusion-livable.ngrok-free.dev',
+    ],
+    proxy: {
+      '/api': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+      },
+    },
+  },
 })

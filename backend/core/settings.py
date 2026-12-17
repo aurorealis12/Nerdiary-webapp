@@ -167,6 +167,10 @@ CORS_ALLOWED_ORIGINS = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
     "http://127.0.0.1:3000",
+
+    "http://roundish-illusion-livable.ngrok-free.dev",
+
+
 ]
 
 # Password reset emails. Without EMAIL_HOST in .env the email is printed in the runserver
@@ -182,6 +186,12 @@ CORS_ALLOW_CREDENTIALS = True
 CSRF_TRUSTED_ORIGINS = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
+
+    "http://roundish-illusion-livable.ngrok-free.dev",
+   
+    "https://roundish-illusion-livable.ngrok-free.dev/api",
+    "https://roundish-illusion-livable.ngrok-free.dev",
+
 ]
 
 REST_FRAMEWORK = {
@@ -198,8 +208,6 @@ REST_FRAMEWORK = {
         'register': '20/hour',
         'password_reset': '5/hour',
         'password_reset_confirm': '20/hour',
-        'password_change': '10/hour',
-        'username_change': '10/hour',
         'external_search': '30/min',
         'external_import': '20/min',
         'external_live': '60/min',
@@ -212,7 +220,13 @@ SPECTACULAR_SETTINGS = {
     'VERSION': '1.0.0',
     'SERVE_INCLUDE_SCHEMA': False,
 }
+ALLOWED_HOSTS = [
+    "localhost",
+    "127.0.0.1",
 
+    "roundish-illusion-livable.ngrok-free.dev",
+
+]
 
 # External catalogue (see EXTERNAL_SOURCES.md). A missing key turns that provider off.
 TMDB_API_KEY = config('TMDB_API_KEY', default='')
