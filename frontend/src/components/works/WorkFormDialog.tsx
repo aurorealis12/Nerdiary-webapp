@@ -192,7 +192,7 @@ export const WorkFormDialog = ({
               </CardFooter>
             </>
           ) : (
-          <form onSubmit={handleSubmit}>
+          <form onSubmit={handleSubmit} className="flex flex-col gap-(--card-spacing)">
 
             <CardContent className="space-y-4">
               {error && <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error}</div>}

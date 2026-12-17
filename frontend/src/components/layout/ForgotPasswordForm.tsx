@@ -32,7 +32,7 @@ export const ForgotPasswordForm = ({ onBack }: ForgotPasswordFormProps) => {
 
     return (
         <Card>
-            <form onSubmit={handleSubmit}>
+            <form onSubmit={handleSubmit} className="flex flex-col gap-(--card-spacing)">
                 <CardHeader>
                     <CardTitle>Reset hasła</CardTitle>
                     <CardDescription>
