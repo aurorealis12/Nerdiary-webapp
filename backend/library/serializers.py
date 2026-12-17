@@ -5,6 +5,8 @@ from django.db import IntegrityError, transaction
 from django.db.models import Count
 from rest_framework import serializers
 
+from core.uploads import name_by_format
+
 from . import social
 from .models import (
     Collection,
@@ -168,6 +170,8 @@ class WorkSerializer(CoverLinkMixin, serializers.ModelSerializer):
     def validate_cover(self, value):
         if value and value.size > MAX_COVER_SIZE:
             raise serializers.ValidationError("Okładka nie może być większa niż 5 MB.")
+        if value:
+            name_by_format(value)  # the extension comes from the format, not from the file's name
         return value
 
     def validate_creators(self, value):
@@ -206,6 +210,7 @@ class WorkSerializer(CoverLinkMixin, serializers.ModelSerializer):
 
     def update(self, instance, validated_data):
         creators = validated_data.pop("creators", None)
+        old_cover = instance.cover.name if instance.cover else ""
         with transaction.atomic():
             work = super().update(instance, validated_data)
             if creators is not None:
@@ -213,6 +218,9 @@ class WorkSerializer(CoverLinkMixin, serializers.ModelSerializer):
             elif "media_type" in validated_data:
                 # A book that became a movie: its creator is now a director.
                 work.credits.update(role=CREATOR_ROLE_BY_TYPE[work.media_type])
+        if old_cover and old_cover != (work.cover.name if work.cover else ""):
+            # The replaced or removed file would otherwise stay on disk, still served at its address.
+            work.cover.storage.delete(old_cover)
         return work
 
 

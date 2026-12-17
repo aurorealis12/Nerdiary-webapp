@@ -7,6 +7,8 @@ from django.utils.encoding import force_str
 from django.utils.http import urlsafe_base64_decode
 from rest_framework import serializers
 
+from core.uploads import name_by_format
+
 User = get_user_model()
 
 
@@ -40,6 +42,7 @@ class ProfileUpdateSerializer(serializers.ModelSerializer):
         image_format = getattr(getattr(value, "image", None), "format", None)
         if image_format not in AVATAR_FORMATS:
             raise serializers.ValidationError("Dozwolone formaty zdjęcia: JPEG, PNG i WebP.")
+        name_by_format(value)  # the extension comes from the format, not from the file's name
         return value
 
     def update(self, instance, validated_data):

@@ -7,6 +7,8 @@ from django.db.models import Q
 from django.db.models.functions import Greatest, Least, Upper
 from django.utils import timezone
 
+from core.uploads import random_name
+
 
 class Genre(models.Model):
     name = models.CharField(max_length=255, unique=True)
@@ -31,6 +33,11 @@ class Person(models.Model):
         return f"{self.first_name} {self.last_name}".strip()
 
 
+def cover_upload_path(instance, filename):
+    # A random name: the uploaded file name is neither kept nor shown to anyone (core/uploads.py).
+    return random_name("covers", filename)
+
+
 class Work(models.Model):
     class MediaType(models.TextChoices):
         BOOK = "book", "Book"
@@ -47,7 +54,7 @@ class Work(models.Model):
     description = models.TextField(blank=True)
     tagline = models.CharField(max_length=255, blank=True)
     # Optional: the frontend must show a placeholder when there is no cover.
-    cover = models.ImageField(upload_to="covers/", blank=True)
+    cover = models.ImageField(upload_to=cover_upload_path, blank=True)
     # A link to a cover kept elsewhere (the Cover Art Archive), set by `import_albums`.
     # Used when there is no uploaded cover; nothing is copied to our disk.
     cover_url = models.URLField(max_length=300, blank=True, editable=False)
