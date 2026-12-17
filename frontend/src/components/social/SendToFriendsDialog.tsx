@@ -116,7 +116,7 @@ export const SendToFriendsDialog = ({ workId, workTitle, onClose }: SendToFriend
               </CardFooter>
             </>
           ) : (
-            <form onSubmit={(e) => void handleSubmit(e)}>
+            <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-(--card-spacing)">
               <CardHeader>
                 <CardTitle>Wyślij znajomym</CardTitle>
                 <CardDescription>{workTitle}</CardDescription>

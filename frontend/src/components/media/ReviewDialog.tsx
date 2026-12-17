@@ -56,7 +56,7 @@ export const ReviewDialog = ({ workId, workTitle, entry, onSaved, onClose }: Rev
       <DialogContent className="border-none bg-transparent p-0 shadow-none sm:max-w-md">
         <DialogTitle className="sr-only">Recenzja: {workTitle}</DialogTitle>
         <Card className="border-[#D5C5B2] bg-[#FAF6F0] text-[#3B2A1E]">
-          <form onSubmit={handleSubmit}>
+          <form onSubmit={handleSubmit} className="flex flex-col gap-(--card-spacing)">
             <CardHeader>
               <CardTitle>{entry?.review ? 'Edytuj recenzję' : 'Dodaj recenzję'}</CardTitle>
               <CardDescription>{workTitle}</CardDescription>

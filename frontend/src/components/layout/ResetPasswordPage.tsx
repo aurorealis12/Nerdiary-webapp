@@ -40,7 +40,7 @@ export const ResetPasswordPage = ({ uid, token, onDone }: ResetPasswordPageProps
     return (
         <div className="mx-auto w-full max-w-md py-8">
             <Card>
-                <form onSubmit={handleSubmit}>
+                <form onSubmit={handleSubmit} className="flex flex-col gap-(--card-spacing)">
                     <CardHeader>
                         <CardTitle>Ustaw nowe hasło</CardTitle>
                         <CardDescription>Wpisz nowe hasło do swojego konta.</CardDescription>

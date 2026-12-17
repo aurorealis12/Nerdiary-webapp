@@ -98,7 +98,7 @@ export const AuthForm = ({ defaultTab = "login" }: AuthFormProps) => {
 
             <TabsContent value="register">
                 <Card>
-                    <form onSubmit={handleRegister}>
+                    <form onSubmit={handleRegister} className="flex flex-col gap-(--card-spacing)">
                         <CardHeader>
                             <CardTitle>Załóż konto</CardTitle>
                             <CardDescription>Wypełnij formularz rejestracyjny.</CardDescription>
@@ -148,7 +148,7 @@ export const AuthForm = ({ defaultTab = "login" }: AuthFormProps) => {
 
             <TabsContent value="login">
                 <Card>
-                    <form onSubmit={handleLogin}>
+                    <form onSubmit={handleLogin} className="flex flex-col gap-(--card-spacing)">
                         <CardHeader>
                             <CardTitle>Zaloguj się</CardTitle>
                             <CardDescription>Wypełnij formularz logowania.</CardDescription>

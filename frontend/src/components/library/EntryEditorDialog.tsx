@@ -147,7 +147,7 @@ export const EntryEditorDialog = ({
       <DialogContent className="border-none bg-transparent p-0 shadow-none sm:max-w-lg">
         <DialogTitle className="sr-only">Wpis w bibliotece: {work.title}</DialogTitle>
         <Card className="max-h-[88vh] overflow-y-auto border-[#D5C5B2] bg-[#FAF6F0] text-[#3B2A1E]">
-          <form onSubmit={handleSubmit}>
+          <form onSubmit={handleSubmit} className="flex flex-col gap-(--card-spacing)">
             <CardHeader>
               <CardTitle>{entry ? 'Edytuj wpis' : 'Dodaj do biblioteki'}</CardTitle>
               <p className="text-sm font-medium text-[#6B4423]">{work.title}</p>
