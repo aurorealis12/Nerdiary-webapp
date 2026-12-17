@@ -163,14 +163,15 @@ else:
         },
     }
 
+# Extra frontend origins, e.g. a temporary tunnel (ngrok): EXTRA_ORIGINS in .env,
+# comma separated, scheme and host only (https://example.ngrok-free.dev).
+EXTRA_ORIGINS = config('EXTRA_ORIGINS', default='', cast=Csv())
+
 CORS_ALLOWED_ORIGINS = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
     "http://127.0.0.1:3000",
-
-    "http://roundish-illusion-livable.ngrok-free.dev",
-
-
+    *EXTRA_ORIGINS,
 ]
 
 # Password reset emails. Without EMAIL_HOST in .env the email is printed in the runserver
@@ -178,7 +179,7 @@ CORS_ALLOWED_ORIGINS = [
 # the old EMAIL_* settings next to MAILERS.)
 DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default='Nerdiary <no-reply@nerdiary.local>')
 # Base address of the frontend, used in the reset link.
-FRONTEND_URL = config('FRONTEND_URL', default='https://roundish-illusion-livable.ngrok-free.dev')
+FRONTEND_URL = config('FRONTEND_URL', default='http://localhost:5173')
 PASSWORD_RESET_TIMEOUT = 60 * 60  # seconds
 
 # The frontend sends the session and CSRF cookies from another port.
@@ -186,12 +187,7 @@ CORS_ALLOW_CREDENTIALS = True
 CSRF_TRUSTED_ORIGINS = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
-
-    "http://roundish-illusion-livable.ngrok-free.dev",
-   
-    "https://roundish-illusion-livable.ngrok-free.dev/api",
-    "https://roundish-illusion-livable.ngrok-free.dev",
-
+    *EXTRA_ORIGINS,
 ]
 
 REST_FRAMEWORK = {
@@ -222,13 +218,6 @@ SPECTACULAR_SETTINGS = {
     'VERSION': '1.0.0',
     'SERVE_INCLUDE_SCHEMA': False,
 }
-ALLOWED_HOSTS = [
-    "localhost",
-    "127.0.0.1",
-
-    "roundish-illusion-livable.ngrok-free.dev",
-
-]
 
 # External catalogue (see EXTERNAL_SOURCES.md). A missing key turns that provider off.
 TMDB_API_KEY = config('TMDB_API_KEY', default='')
