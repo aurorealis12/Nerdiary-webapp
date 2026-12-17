@@ -22,6 +22,13 @@ export const SOURCE_BY_TYPE: Record<MediaType, ExternalSource> = {
 
 export const MIN_EXTERNAL_QUERY = 3;
 
+export interface PopularFilters {
+  year_from?: number | null;
+  year_to?: number | null;
+  pages_min?: number | null; // books only
+  pages_max?: number | null;
+}
+
 export interface ExternalResult {
   source: ExternalSource;
   external_id: string;
@@ -32,6 +39,7 @@ export interface ExternalResult {
   creators: string[];
   cover: string; // a link to the source's image, may be empty or missing there
   source_url: string;
+  pages: number | null; // books from Open Library: the median page count of the editions
   work_id: number | null; // set when the work is already in the catalogue
 }
 
@@ -77,10 +85,14 @@ export const externalApi = {
 
   // GET /external/popular/?type=&type=&genre=: the most popular works at the sources (no music);
   // without a type: films, series, games and books, a few of each. Genres are our genre names.
-  popular: (mediaTypes: MediaType[], genres: string[]) => {
+  // Years and pages narrow the list at the source; books without chosen years are the last ten years'.
+  popular: (mediaTypes: MediaType[], genres: string[], filters: PopularFilters = {}) => {
     const query = new URLSearchParams();
     mediaTypes.forEach((type) => query.append("type", type));
     genres.forEach((genre) => query.append("genre", genre));
+    Object.entries(filters).forEach(([name, value]) => {
+      if (value) query.set(name, String(value));
+    });
     return apiClient<{ results: ExternalResult[]; unavailable: ExternalSource[] }>(`/external/popular/?${query}`);
   },
 

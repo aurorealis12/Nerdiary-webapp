@@ -26,6 +26,7 @@ from rest_framework.views import APIView
 from . import social
 from .providers import genres as genre_names
 from . import external
+from . import recommendations
 from .external_views import (
     ExternalDetailsSerializer,
     ExternalLiveThrottle,
@@ -34,6 +35,7 @@ from .external_views import (
     result_data,
 )
 from .models import (
+    Credit,
     Collection,
     CollectionEntry,
     Franchise,
@@ -68,6 +70,7 @@ from .serializers import (
     UserListSerializer,
     UserWithRelationSerializer,
     WorkSerializer,
+    WorkSummarySerializer,
 )
 
 
@@ -176,6 +179,15 @@ def parse_year(params, name):
     return int(value)
 
 
+def parse_pages(params, name):
+    value = params.get(name, "").strip()
+    if not value:
+        return None
+    if not value.isdecimal() or len(value) > 5:
+        raise ValidationError({name: "Podaj liczbę stron, na przykład 300."})
+    return int(value)
+
+
 def filter_works(queryset, params, user):
     """Applies the catalogue filters of the browse page and the header search.
 
@@ -230,6 +242,13 @@ def filter_works(queryset, params, user):
     if year_to is not None:
         queryset = queryset.filter(release_date__year__lte=year_to)
 
+    # Book length: only books whose page count is known (imported from Open Library or entered).
+    pages_min, pages_max = parse_pages(params, "pages_min"), parse_pages(params, "pages_max")
+    if pages_min is not None:
+        queryset = queryset.filter(book__page_count__gte=pages_min)
+    if pages_max is not None:
+        queryset = queryset.filter(book__page_count__lte=pages_max)
+
     if creator := plain(" ".join(params.get("creator", "").split())):
         # All words must match the same person, so "Phil Herbert" finds nobody.
         people = Person.objects.all()
@@ -277,6 +296,10 @@ MAIN_CREATOR_ROLES = ("author", "director", "artist", "developer")
 BY_CREATOR_LIMIT = 12
 
 
+DEFAULT_SUGGESTIONS = 12
+MAX_SUGGESTIONS = 30
+
+
 @extend_schema_view(
     list=extend_schema(
         parameters=[
@@ -285,6 +308,8 @@ BY_CREATOR_LIMIT = 12
             OpenApiParameter("genre", int, many=True, description="Repeat for several genres (any of them)."),
             OpenApiParameter("year_from", int),
             OpenApiParameter("year_to", int),
+            OpenApiParameter("pages_min", int, description="Books with at least this many pages (when known)."),
+            OpenApiParameter("pages_max", int, description="Books with at most this many pages (when known)."),
             OpenApiParameter("creator", str, description="Name of an author, director, artist..."),
             OpenApiParameter("tag", int, description="Your own tag: works you tagged in your library."),
             OpenApiParameter("ordering", str, enum=WORK_ORDERINGS),
@@ -360,6 +385,81 @@ class WorkViewSet(viewsets.ModelViewSet):
             raise NotFound("To dzieło nie pochodzi z zewnętrznego źródła.")
         stored_cover = request.build_absolute_uri(work.cover.url) if work.cover else work.cover_url
         return Response(live_details(work, stored_cover))
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter("type", str, description="Only works of this media type."),
+            OpenApiParameter("work", int, description="Suggestions for this work's page: works like it."),
+            OpenApiParameter("limit", int, description=f"How many (1-{MAX_SUGGESTIONS}, default {DEFAULT_SUGGESTIONS})."),
+        ],
+        responses=inline_serializer(
+            "WorkSuggestion",
+            {
+                "work": WorkSummarySerializer(),
+                "score": serializers.FloatField(),
+                "reason": serializers.ChoiceField(choices=["similar", "people", "also_liked", "popular", "new"]),
+                "because": inline_serializer(
+                    "SuggestionBecause", {"id": serializers.IntegerField(), "title": serializers.CharField()},
+                    allow_null=True,
+                ),
+                "people": serializers.IntegerField(),
+            },
+            many=True,
+        ),
+    )
+    @action(detail=False, url_path="suggested", url_name="suggested", permission_classes=[IsAuthenticated])
+    def suggested(self, request):
+        """Suggestions for you: works like the ones you liked and works liked by people with a similar taste.
+
+        Works close to ones you rated low are left out. See library/recommendations.py for the measures.
+        """
+        media_type = request.query_params.get("type") or None
+        if media_type and media_type not in Work.MediaType.values:
+            raise ValidationError({"type": "Nieznany typ dzieła."})
+        try:
+            limit = int(request.query_params.get("limit", DEFAULT_SUGGESTIONS))
+        except ValueError:
+            limit = DEFAULT_SUGGESTIONS
+        limit = max(1, min(limit, MAX_SUGGESTIONS))
+
+        work_param = request.query_params.get("work", "")
+        if work_param:
+            if not work_param.isdecimal():
+                raise ValidationError({"work": "Oczekiwano identyfikatora dzieła."})
+            # Catalogue works and your own: other people's private works are not shown to you.
+            seed = get_object_or_404(
+                Work.objects.filter(Q(created_by__isnull=True) | Q(created_by=request.user)), pk=int(work_param)
+            )
+            suggestions = recommendations.like_work(request.user, seed, limit=limit)
+        else:
+            seed = None
+            suggestions = recommendations.suggest(request.user, limit=limit, media_type=media_type)
+        ids = [s.work_id for s in suggestions] + [s.because for s in suggestions if s.because]
+        works = {
+            work.id: work
+            for work in Work.objects.filter(id__in=ids).prefetch_related(
+                Prefetch("credits", queryset=Credit.objects.select_related("person").order_by("id"))
+            )
+        }
+        data = []
+        for s in suggestions:
+            if s.new:
+                reason = "new"
+            elif s.popular:
+                reason = "popular"
+            elif s.because and s.content >= s.people:
+                reason = "similar"
+            else:
+                reason = ("also_liked" if seed else "people") if s.people_count else "similar"
+            because = works.get(s.because) if reason == "similar" else None
+            data.append({
+                "work": WorkSummarySerializer(works[s.work_id], context={"request": request}).data,
+                "score": round(s.score, 3),
+                "reason": reason,
+                "because": {"id": because.id, "title": because.title} if because else None,
+                "people": s.people_count,
+            })
+        return Response(data)
 
     @extend_schema(
         responses=inline_serializer(

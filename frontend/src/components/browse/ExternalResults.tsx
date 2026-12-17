@@ -22,6 +22,8 @@ interface ExternalResultsProps {
   genreNames: string[]
   yearFrom: number | null
   yearTo: number | null
+  pagesMin: number | null // books only
+  pagesMax: number | null
   // Works already shown from our catalogue, not repeated here.
   shownIds: number[]
   onSelectMedia: (id: number) => void
@@ -36,13 +38,16 @@ export const ExternalResults = ({
   genreNames,
   yearFrom,
   yearTo,
+  pagesMin,
+  pagesMax,
   shownIds,
   onSelectMedia,
 }: ExternalResultsProps) => {
   const { user } = useAuth()
   const [results, setResults] = useState<ExternalResult[]>([])
   const [unavailable, setUnavailable] = useState<ExternalSource[]>([])
-  const [isLoading, setIsLoading] = useState(false)
+  // The filters the shown results were fetched for: other filters mean a request is on its way.
+  const [loadedKey, setLoadedKey] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [importing, setImporting] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
@@ -54,37 +59,40 @@ export const ExternalResults = ({
   // Stable values for the effect (arrays are new on every render).
   const typesKey = mediaTypes.join(',')
   const genresKey = genreNames.join('\n')
+  const requestKey = JSON.stringify([
+    searching ? term : '', searchType, typesKey, genresKey, yearFrom, yearTo, pagesMin, pagesMax,
+  ])
+  const isLoading = active && loadedKey !== requestKey
 
   useEffect(() => {
     if (!active) return undefined
     let cancelled = false
-    setIsLoading(true)
     setError(null)
     const request = searching
       ? externalApi.search(term, searchType)
       : externalApi.popular(
           typesKey ? (typesKey.split(',') as MediaType[]) : [],
-          genresKey ? genresKey.split('\n') : []
+          genresKey ? genresKey.split('\n') : [],
+          { year_from: yearFrom, year_to: yearTo, pages_min: pagesMin, pages_max: pagesMax }
         )
     request
       .then((data) => {
         if (cancelled) return
         setResults(data.results)
         setUnavailable(data.unavailable ?? [])
+        setLoadedKey(requestKey)
       })
       .catch((err) => {
         if (cancelled) return
         setResults([])
         setUnavailable([])
         setError(describeApiError(err))
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoading(false)
+        setLoadedKey(requestKey)
       })
     return () => {
       cancelled = true
     }
-  }, [active, searching, term, searchType, typesKey, genresKey])
+  }, [active, searching, term, searchType, typesKey, genresKey, yearFrom, yearTo, pagesMin, pagesMax, requestKey])
 
   if (!active) return null
 
@@ -94,6 +102,11 @@ export const ExternalResults = ({
     const year = result.release_date ? Number(result.release_date.slice(0, 4)) : null
     if (yearFrom && (year === null || year < yearFrom)) return false
     if (yearTo && (year === null || year > yearTo)) return false
+    if ((pagesMin || pagesMax) && (result.media_type === 'book' || result.media_type === 'comic')) {
+      if (result.pages === null) return false
+      if (pagesMin && result.pages < pagesMin) return false
+      if (pagesMax && result.pages > pagesMax) return false
+    }
     return true
   })
 
@@ -121,17 +134,18 @@ export const ExternalResults = ({
         <h2 className="flex items-center gap-2 text-lg font-bold text-[#3B2A1E]">
           <Globe className="h-5 w-5 text-[#6B4423]" />
           {searching ? 'Z internetu' : 'Popularne w internecie'}
+          {isLoading && shown.length > 0 && <MouseLoader inline label="" size={20} />}
         </h2>
         <p className="text-xs text-[#7D6149]">
           {searching
             ? 'Kliknij, aby dodać dzieło do katalogu. Filtry gatunków, twórców i tagów dotyczą tylko naszego katalogu.'
-            : 'Najpopularniejsze dzieła wybranych typów i gatunków w TMDB, IGDB i Open Library. Kliknij, aby dodać.'}
+            : 'Najpopularniejsze dzieła wybranych typów i gatunków w TMDB, IGDB i Open Library (książki bez wybranych lat: z ostatnich 10 lat). Kliknij, aby dodać.'}
         </p>
       </div>
 
       {error && <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error}</div>}
 
-      {isLoading && results.length === 0 ? (
+      {isLoading && shown.length === 0 ? (
         <div className="py-6 text-center text-sm">
           <MouseLoader label={searching ? 'Szukam w internecie...' : 'Pobieram popularne...'} />
         </div>

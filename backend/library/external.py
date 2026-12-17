@@ -12,8 +12,9 @@ from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 
-from .models import Credit, Genre, MusicDetails, Person, Work
+from .models import BookDetails, Credit, Genre, MusicDetails, Person, Work
 from .providers import ExternalWork, NotFound, ProviderDisabled, ProviderError, get_provider
+from .providers.base import NO_FILTERS, PopularFilters
 from .serializers import CREATOR_ROLE_BY_TYPE
 
 logger = logging.getLogger(__name__)
@@ -219,7 +220,7 @@ def by_creator(media_type: str, name: str) -> list[ExternalWork]:
     return results
 
 
-def popular(media_type: str, genre_keys: list[str]) -> list[ExternalWork]:
+def popular(media_type: str, genre_keys: list[str], filters: PopularFilters = NO_FILTERS) -> list[ExternalWork]:
     """The most popular works of one type at its source (of the genres, when given).
 
     Raises Unavailable when the source is off or down. An empty list when it has no popularity,
@@ -229,14 +230,14 @@ def popular(media_type: str, genre_keys: list[str]) -> list[ExternalWork]:
 
     source = SOURCE_BY_TYPE[media_type]
     provider = _provider(source)
-    key = _key("popular", source, media_type, ",".join(genre_keys))
+    key = _key("popular", source, media_type, ",".join(genre_keys), filters.key())
     cached = cache.get(key)
     if cached == UNAVAILABLE:
         raise Unavailable()
     if cached is not None:
         return [ExternalWork.from_cache(item) for item in cached]
     try:
-        results = provider.popular(media_type, genre_keys) or []
+        results = provider.popular(media_type, genre_keys, filters) or []
     except ProviderDisabled as error:
         raise Unavailable() from error
     except ProviderError as error:
@@ -247,7 +248,9 @@ def popular(media_type: str, genre_keys: list[str]) -> list[ExternalWork]:
     return results
 
 
-def popular_many(media_types, genre_keys: list[str]) -> tuple[list[ExternalWork], list[str]]:
+def popular_many(
+    media_types, genre_keys: list[str], filters: PopularFilters = NO_FILTERS
+) -> tuple[list[ExternalWork], list[str]]:
     """Popular works of several types at once, a few of each, in parallel (no database in threads)."""
     from .providers import SOURCE_BY_TYPE
 
@@ -258,7 +261,7 @@ def popular_many(media_types, genre_keys: list[str]) -> tuple[list[ExternalWork]
 
     def one(media_type):
         try:
-            return popular(media_type, genre_keys)[:limit], None
+            return popular(media_type, genre_keys, filters)[:limit], None
         except Unavailable:
             return [], SOURCE_BY_TYPE[media_type]
 
@@ -352,6 +355,8 @@ def _create(data: ExternalWork, media_type: str) -> Work:
     for name in data.creators:
         Credit.objects.get_or_create(work=work, person=_person(name), role=role)
 
+    if media_type in (Work.MediaType.BOOK, Work.MediaType.COMIC) and data.pages:
+        BookDetails.objects.create(work=work, page_count=data.pages)
     if media_type == Work.MediaType.MUSIC:
         MusicDetails.objects.create(
             work=work,

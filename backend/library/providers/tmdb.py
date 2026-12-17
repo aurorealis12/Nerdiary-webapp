@@ -11,7 +11,9 @@ from .base import (
     MAX_CREATORS,
     MAX_GENRES,
     MAX_RESULTS,
+    NO_FILTERS,
     ExternalWork,
+    PopularFilters,
     Provider,
     ProviderDisabled,
     clean,
@@ -151,7 +153,9 @@ class TMDBProvider(Provider):
             cache.set(cache_key, found, settings.EXTERNAL_GENRE_CACHE_SECONDS)
         return found
 
-    def popular(self, media_type: str, genres: list[str]) -> list[ExternalWork] | None:
+    def popular(
+        self, media_type: str, genres: list[str], filters: PopularFilters = NO_FILTERS
+    ) -> list[ExternalWork] | None:
         kind = KIND_BY_TYPE[media_type]
         # Enough votes, so the list is not daily soaps without a Polish title.
         params = {
@@ -165,6 +169,11 @@ class TMDBProvider(Provider):
             if not ids:
                 return None
             params["with_genres"] = "|".join(str(i) for i in ids)  # any of them
+        date_field = "primary_release_date" if kind == "movie" else "first_air_date"
+        if filters.year_from:
+            params[f"{date_field}.gte"] = f"{filters.year_from:04d}-01-01"
+        if filters.year_to:
+            params[f"{date_field}.lte"] = f"{filters.year_to:04d}-12-31"
         data = self._get(f"/discover/{kind}", params)
         return [w for w in (self._parse(kind, item) for item in (data.get("results") or [])[:MAX_RESULTS]) if w]
 

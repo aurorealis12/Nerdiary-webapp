@@ -2,6 +2,7 @@
 
 from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
 from rest_framework import serializers, status
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle, UserRateThrottle
@@ -11,6 +12,7 @@ from . import external
 from .models import Work
 from .providers import PROVIDERS, SOURCE_BY_TYPE, ExternalWork, NotFound
 from .providers import genres as genre_names
+from .providers.base import PopularFilters
 from .serializers import WorkSerializer
 
 MIN_QUERY = 3
@@ -37,6 +39,8 @@ class ExternalResultSerializer(serializers.Serializer):
     creators = serializers.ListField(child=serializers.CharField())
     cover = serializers.CharField(source="cover_url")
     source_url = serializers.CharField()
+    # Books from Open Library: the median page count of the editions, when known.
+    pages = serializers.IntegerField(allow_null=True)
     # The catalogue work, when somebody has already added this one.
     work_id = serializers.IntegerField(allow_null=True)
 
@@ -139,6 +143,15 @@ class ExternalUniverseView(APIView):
         return Response({**answer, "groups": groups})
 
 
+def _number(params, name: str, digits: int) -> int | None:
+    value = params.get(name, "").strip()
+    if not value:
+        return None
+    if not value.isdecimal() or len(value) > digits:
+        raise ValidationError({name: "Podaj liczbę."})
+    return int(value) or None
+
+
 class ExternalPopularView(APIView):
     """The most popular works at the sources, for "Przeglądaj" before anything is typed."""
 
@@ -150,6 +163,10 @@ class ExternalPopularView(APIView):
         parameters=[
             OpenApiParameter("type", str, many=True, description="movie, series, game, book; empty: all four"),
             OpenApiParameter("genre", str, many=True, description="Genre names (ours); any of them"),
+            OpenApiParameter("year_from", int, description="Released in or after (books: default ten years ago)"),
+            OpenApiParameter("year_to", int),
+            OpenApiParameter("pages_min", int, description="Books only"),
+            OpenApiParameter("pages_max", int, description="Books only"),
         ],
         responses=inline_serializer(
             "ExternalPopular",
@@ -162,7 +179,14 @@ class ExternalPopularView(APIView):
     def get(self, request):
         media_types = [t for t in request.query_params.getlist("type") if t in SOURCE_BY_TYPE][:6]
         genre_keys = genre_names.wanted_keys(request.query_params.getlist("genre"))
-        results, unavailable = external.popular_many(media_types, genre_keys)
+        params = request.query_params
+        filters = PopularFilters(
+            year_from=_number(params, "year_from", 4),
+            year_to=_number(params, "year_to", 4),
+            pages_min=_number(params, "pages_min", 5),
+            pages_max=_number(params, "pages_max", 5),
+        )
+        results, unavailable = external.popular_many(media_types, genre_keys, filters)
         return Response({"results": result_data(results), "unavailable": unavailable})
 
 

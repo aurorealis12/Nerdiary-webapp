@@ -1,14 +1,17 @@
 """Open Library: books and comics. No key; the User-Agent names the app and a contact (3 requests/s)."""
 
 import re
+from datetime import date
 
 from . import genres as genre_names
 from . import http
 from .base import (
     MAX_CREATORS,
     MAX_RESULTS,
+    NO_FILTERS,
     ExternalWork,
     NotFound,
+    PopularFilters,
     Provider,
     clean,
     clean_text,
@@ -20,7 +23,9 @@ API = "https://openlibrary.org"
 # Covers by cover id are not rate limited (ISBN lookups are), and they are meant to be linked.
 COVER = "https://covers.openlibrary.org/b/id/{cover_id}-L.jpg"
 MIN_INTERVAL = 0.34
-SEARCH_FIELDS = "key,title,author_name,first_publish_year,cover_i"
+SEARCH_FIELDS = "key,title,author_name,first_publish_year,cover_i,number_of_pages_median"
+RECENT_YEARS = 10  # popular books without chosen years: published in the last ten years
+MAX_PAGES = 100000
 WORK_KEY = re.compile(r"^/works/(OL[1-9][0-9]{0,9}W)$")
 SERIES_KEY = re.compile(r"^OL[1-9][0-9]{0,9}L$")
 MAX_SERIES = 30
@@ -129,6 +134,7 @@ class OpenLibraryProvider(Provider):
             # The earliest edition's year; the work's own date is often a later edition.
             work.release_date = parse_date(docs[0].get("first_publish_year")) or work.release_date
             work.cover_url = work.cover_url or _cover(docs[0].get("cover_i"))
+            work.pages = _pages(docs[0].get("number_of_pages_median"))
         return work
 
     def by_creator(self, name: str, media_type: str) -> list[ExternalWork]:
@@ -142,34 +148,32 @@ class OpenLibraryProvider(Provider):
         works = [w for w in (self._parse_search(item, media_type) for item in items[:MAX_RESULTS]) if w]
         return [w for w in works if any(genre_names.normalize(c) == wanted for c in w.creators)]
 
-    def popular(self, media_type: str, genres: list[str]) -> list[ExternalWork] | None:
-        if not genres and media_type != "comic":
-            # Books people are reading now.
-            data = self._get("/trending/daily.json", {"limit": MAX_RESULTS})
-            items = data.get("works") or [] if isinstance(data, dict) else []
-            return [w for w in (self._parse_search(item, media_type) for item in items[:MAX_RESULTS]) if w]
+    def popular(
+        self, media_type: str, genres: list[str], filters: PopularFilters = NO_FILTERS
+    ) -> list[ExternalWork] | None:
         if media_type == "comic":
             subject = "comics"  # Open Library has too few comics of one genre to ask for them
-        else:
+        elif genres:
             subject = SUBJECTS.get(genres[0], genres[0].replace(" ", "_"))
-        if not SUBJECT.match(subject):
+        else:
+            subject = None
+        if subject and not SUBJECT.match(subject):
             return None
-        # A subject's works come sorted by the number of editions: the well-known ones first.
-        data = self._get(f"/subjects/{subject}.json", {"limit": MAX_RESULTS})
-        items = data.get("works") or [] if isinstance(data, dict) else []
-        results = []
-        for item in items[:MAX_RESULTS]:
-            if not isinstance(item, dict):
-                continue
-            item = {
-                **item,
-                "author_name": [a.get("name") for a in item.get("authors") or [] if isinstance(a, dict)],
-                "cover_i": item.get("cover_id"),
-            }
-            work = self._parse_search(item, media_type)
-            if work:
-                results.append(work)
-        return results
+        year_from, year_to = filters.year_from, filters.year_to
+        if not year_from and not year_to:
+            # Without years, the most read books of all time are 19th century classics: newer ones first.
+            year_from = date.today().year - RECENT_YEARS
+        parts = [f"subject_key:{subject}"] if subject else []
+        parts.append(f"first_publish_year:[{year_from or '*'} TO {year_to or '*'}]")
+        if filters.pages_min or filters.pages_max:
+            parts.append(f"number_of_pages_median:[{filters.pages_min or 0} TO {filters.pages_max or MAX_PAGES}]")
+        # Sorted by how many people have the book on their reading log: popular among readers today.
+        data = self._get(
+            "/search.json",
+            {"q": " AND ".join(parts), "sort": "readinglog", "fields": SEARCH_FIELDS, "limit": MAX_RESULTS},
+        )
+        docs = data.get("docs") or [] if isinstance(data, dict) else []
+        return [w for w in (self._parse_search(item, media_type) for item in docs[:MAX_RESULTS]) if w]
 
     def _parse_search(self, item, media_type: str) -> ExternalWork | None:
         if not isinstance(item, dict):
@@ -188,4 +192,9 @@ class OpenLibraryProvider(Provider):
             creators=unique_names(item.get("author_name") or [], MAX_CREATORS),
             cover_url=_cover(item.get("cover_i")),
             source_url=f"https://openlibrary.org/works/{external_id}",
+            pages=_pages(item.get("number_of_pages_median")),
         )
+
+
+def _pages(value) -> int | None:
+    return value if isinstance(value, int) and 0 < value < MAX_PAGES else None

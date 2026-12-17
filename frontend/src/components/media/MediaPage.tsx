@@ -28,6 +28,7 @@ import { UniverseCard } from '@/components/franchise/UniverseCard'
 import { SendToFriendsDialog } from '@/components/social/SendToFriendsDialog'
 import { WorkFriendsCard } from '@/components/social/WorkFriendsCard'
 import { CreatorWorks } from '@/components/media/CreatorWorks'
+import { WorkSuggestions } from '@/components/media/WorkSuggestions'
 import {
   FINAL_STATUSES,
   STATUS_LABELS,
@@ -611,6 +612,8 @@ export const MediaPage = ({
       </div>
 
       <CreatorWorks workId={work.id} similarWorks={similarWorks} onSelectMedia={onSelectMedia} />
+
+      {user && <WorkSuggestions workId={work.id} onSelectMedia={onSelectMedia} />}
     </div>
   )
 }

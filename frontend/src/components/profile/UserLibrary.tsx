@@ -5,10 +5,11 @@ import { libraryApi, type LibraryEntry, type LibraryStatus } from '@/api/library
 import type { MediaType } from '@/api/works'
 import { WorkCover } from '@/components/media/WorkCover'
 import { MEDIA_TYPE_LABELS } from '@/components/media/mediaTypes'
-import { MEDIA_TYPE_ORDER, STATUS_LABELS, STATUS_ORDER, selectClass } from '@/components/library/constants'
+import { STATUS_LABELS, STATUS_ORDER } from '@/components/library/constants'
 import { describeApiError } from '@/utils/apiError'
 import { plainText, worksLabel } from '@/utils/text'
 import { MouseLoader } from '@/components/layout/MouseLoader'
+import { MediaTypeChips } from '@/components/media/MediaTypeChips'
 
 interface UserLibraryProps {
   username: string
@@ -22,7 +23,7 @@ export const UserLibrary = ({ username, onBack, onSelectMedia }: UserLibraryProp
   const [entries, setEntries] = useState<LibraryEntry[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [status, setStatus] = useState<LibraryStatus | null>(null)
-  const [mediaType, setMediaType] = useState<MediaType | ''>('')
+  const [mediaTypes, setMediaTypes] = useState<MediaType[]>([])
   const [query, setQuery] = useState('')
 
   useEffect(() => {
@@ -49,7 +50,7 @@ export const UserLibrary = ({ username, onBack, onSelectMedia }: UserLibraryProp
   const shown = all.filter(
     (entry) =>
       (status === null || entry.status === status) &&
-      (mediaType === '' || entry.work_detail.media_type === mediaType) &&
+      (mediaTypes.length === 0 || mediaTypes.includes(entry.work_detail.media_type)) &&
       (needle === '' || plainText([entry.work_detail.title, ...entry.work_detail.creators].join(' ')).includes(needle))
   )
 
@@ -115,19 +116,9 @@ export const UserLibrary = ({ username, onBack, onSelectMedia }: UserLibraryProp
                 className="h-8 w-full rounded-lg border border-[#D5C5B2] bg-[#FAF6F0] pr-2 pl-8 text-xs text-[#3B2A1E] outline-none placeholder:text-[#9A7E66] focus-visible:ring-2 focus-visible:ring-[#6B4423]/40"
               />
             </label>
-            <select
-              value={mediaType}
-              onChange={(event) => setMediaType(event.target.value as MediaType | '')}
-              aria-label="Typ"
-              className={selectClass}
-            >
-              <option value="">Wszystkie typy</option>
-              {MEDIA_TYPE_ORDER.map((type) => (
-                <option key={type} value={type}>
-                  {MEDIA_TYPE_LABELS[type]}
-                </option>
-              ))}
-            </select>
+            <div className="w-full">
+              <MediaTypeChips value={mediaTypes} onChange={setMediaTypes} />
+            </div>
           </div>
 
           <p className="mb-3 text-xs text-[#7D6149]">{worksLabel(shown.length)}</p>

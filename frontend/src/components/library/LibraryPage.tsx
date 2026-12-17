@@ -5,7 +5,6 @@ import { Input } from '@/components/ui/input'
 import { libraryApi, type LibraryEntry, type LibraryStatus, type Ownership } from '@/api/library'
 import type { MediaType, Work } from '@/api/works'
 import { WorkFormDialog } from '@/components/works/WorkFormDialog'
-import { MEDIA_TYPE_LABELS } from '@/components/media/mediaTypes'
 import { describeApiError } from '@/utils/apiError'
 import { plainText } from '@/utils/text'
 import { EntryCard } from './EntryCard'
@@ -18,14 +17,37 @@ import {
   OWNERSHIP_LABELS,
   OWNERSHIP_ORDER,
   STATUS_LABELS,
+  STATUS_ORDER,
   selectClass,
 } from './constants'
 import { useLibraryMeta } from './useLibraryMeta'
 import { MouseLoader } from '@/components/layout/MouseLoader'
+import { MediaTypeChips } from '@/components/media/MediaTypeChips'
 
 type SortKey = 'added' | 'title' | 'rating'
 
 const VIEW_KEY = 'nerdiary.libraryView'
+const GROUP_KEY = 'nerdiary.libraryGroup'
+
+// Grouped view: one section per kind of work or per status, like the sections of a universe.
+type GroupKey = 'none' | 'type' | 'status'
+const TYPE_GROUP_TITLES: Record<MediaType, string> = {
+  book: 'Książki',
+  movie: 'Filmy',
+  series: 'Seriale',
+  music: 'Muzyka',
+  game: 'Gry',
+  comic: 'Komiksy',
+}
+
+const readGroup = (): GroupKey => {
+  try {
+    const value = localStorage.getItem(GROUP_KEY)
+    return value === 'type' || value === 'status' ? value : 'none'
+  } catch {
+    return 'none'
+  }
+}
 
 const readView = (): 'compact' | 'expanded' => {
   try {
@@ -50,12 +72,13 @@ export const LibraryPage = ({ onSelectMedia, initialStatus = null }: LibraryPage
   const [section, setSection] = useState<Section>(
     initialStatus ? { kind: 'status', status: initialStatus } : { kind: 'all' }
   )
-  const [mediaType, setMediaType] = useState<MediaType | ''>('')
+  const [mediaTypes, setMediaTypes] = useState<MediaType[]>([])
   const [ownership, setOwnership] = useState<Ownership>('')
   const [tagId, setTagId] = useState<number | null>(null)
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<SortKey>('added')
   const [view, setView] = useState<'compact' | 'expanded'>(readView)
+  const [group, setGroup] = useState<GroupKey>(readGroup)
 
   const [editing, setEditing] = useState<LibraryEntry | null>(null)
   const [sending, setSending] = useState<LibraryEntry | null>(null)
@@ -78,6 +101,15 @@ export const LibraryPage = ({ onSelectMedia, initialStatus = null }: LibraryPage
     void loadEntries()
   }, [])
 
+  const changeGroup = (next: GroupKey) => {
+    setGroup(next)
+    try {
+      localStorage.setItem(GROUP_KEY, next)
+    } catch {
+      // The choice is only a convenience, it works without storage.
+    }
+  }
+
   const changeView = (next: 'compact' | 'expanded') => {
     setView(next)
     try {
@@ -93,7 +125,7 @@ export const LibraryPage = ({ onSelectMedia, initialStatus = null }: LibraryPage
     const matches = entries.filter((entry) => {
       if (section.kind === 'status' && entry.status !== section.status) return false
       if (section.kind === 'list' && !entry.lists.includes(section.id)) return false
-      if (mediaType && entry.work_detail.media_type !== mediaType) return false
+      if (mediaTypes.length > 0 && !mediaTypes.includes(entry.work_detail.media_type)) return false
       if (ownership && entry.ownership !== ownership) return false
       if (tagId !== null && !entry.tags.includes(tagId)) return false
       if (needle) {
@@ -108,12 +140,31 @@ export const LibraryPage = ({ onSelectMedia, initialStatus = null }: LibraryPage
       matches.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0))
     }
     return matches
-  }, [entries, section, mediaType, ownership, tagId, query, sort])
+  }, [entries, section, mediaTypes, ownership, tagId, query, sort])
 
-  const hasFilters = mediaType !== '' || ownership !== '' || tagId !== null || query.trim() !== ''
+  // Sections keep the chosen sort inside each of them; empty ones are left out.
+  const groups = useMemo(() => {
+    if (group === 'type') {
+      return MEDIA_TYPE_ORDER.map((type) => ({
+        key: type,
+        title: TYPE_GROUP_TITLES[type],
+        items: visible.filter((entry) => entry.work_detail.media_type === type),
+      })).filter((section) => section.items.length > 0)
+    }
+    if (group === 'status') {
+      return STATUS_ORDER.map((status) => ({
+        key: status,
+        title: STATUS_LABELS[status],
+        items: visible.filter((entry) => entry.status === status),
+      })).filter((section) => section.items.length > 0)
+    }
+    return [{ key: 'all', title: '', items: visible }]
+  }, [group, visible])
+
+  const hasFilters = mediaTypes.length > 0 || ownership !== '' || tagId !== null || query.trim() !== ''
 
   const resetFilters = () => {
-    setMediaType('')
+    setMediaTypes([])
     setOwnership('')
     setTagId(null)
     setQuery('')
@@ -193,6 +244,9 @@ export const LibraryPage = ({ onSelectMedia, initialStatus = null }: LibraryPage
         <section className="flex flex-col gap-4 lg:col-span-9">
           {/* PASEK FILTRÓW */}
           <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#D5C5B2] bg-[#F3ECE1] p-3">
+            <div className="w-full">
+              <MediaTypeChips value={mediaTypes} onChange={setMediaTypes} />
+            </div>
             <div className="relative min-w-40 flex-1">
               <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#8C6D53]" />
               <Input
@@ -204,20 +258,6 @@ export const LibraryPage = ({ onSelectMedia, initialStatus = null }: LibraryPage
                 className="h-8 border-[#D5C5B2] bg-[#FAF6F0] pl-8 text-sm"
               />
             </div>
-
-            <select
-              value={mediaType}
-              onChange={(e) => setMediaType(e.target.value as MediaType | '')}
-              aria-label="Typ"
-              className={selectClass}
-            >
-              <option value="">Wszystkie typy</option>
-              {MEDIA_TYPE_ORDER.map((value) => (
-                <option key={value} value={value}>
-                  {MEDIA_TYPE_LABELS[value]}
-                </option>
-              ))}
-            </select>
 
             <select
               value={ownership}
@@ -256,6 +296,17 @@ export const LibraryPage = ({ onSelectMedia, initialStatus = null }: LibraryPage
               <option value="added">Ostatnio dodane</option>
               <option value="title">Tytuł A–Z</option>
               <option value="rating">Najwyżej ocenione</option>
+            </select>
+
+            <select
+              value={group}
+              onChange={(e) => changeGroup(e.target.value as GroupKey)}
+              aria-label="Grupowanie"
+              className={selectClass}
+            >
+              <option value="none">Bez grupowania</option>
+              <option value="type">Grupuj według typu</option>
+              <option value="status">Grupuj według statusu</option>
             </select>
 
             <div className="flex overflow-hidden rounded-lg border border-[#D5C5B2]" role="group" aria-label="Widok">
@@ -300,24 +351,33 @@ export const LibraryPage = ({ onSelectMedia, initialStatus = null }: LibraryPage
                 : 'Nic nie pasuje do wybranej sekcji i filtrów.'}
             </div>
           ) : (
-            <ul
-              className={
-                view === 'compact'
-                  ? 'flex flex-col gap-2'
-                  : 'grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4'
-              }
-            >
-              {visible.map((entry) => (
-                <EntryCard
-                  key={entry.id}
-                  entry={entry}
-                  view={view}
-                  onOpen={onSelectMedia}
-                  onEdit={setEditing}
-                  onSend={setSending}
-                />
-              ))}
-            </ul>
+            groups.map(({ key, title, items }) => (
+              <div key={key} className="flex flex-col gap-3">
+                {title && (
+                  <h3 className="border-b border-[#D5C5B2] pb-1 text-base font-bold text-[#3B2A1E]">
+                    {title} <span className="text-sm font-medium text-[#7D6149]">({items.length})</span>
+                  </h3>
+                )}
+                <ul
+                  className={
+                    view === 'compact'
+                      ? 'flex flex-col gap-2'
+                      : 'grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4'
+                  }
+                >
+                  {items.map((entry) => (
+                    <EntryCard
+                      key={entry.id}
+                      entry={entry}
+                      view={view}
+                      onOpen={onSelectMedia}
+                      onEdit={setEditing}
+                      onSend={setSending}
+                    />
+                  ))}
+                </ul>
+              </div>
+            ))
           )}
         </section>
       </div>

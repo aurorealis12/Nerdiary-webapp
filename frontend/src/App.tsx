@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { AuthProvider, useAuth } from '@/contexts/AuthContext'
 import { Header } from '@/components/layout/Header'
 import { Footer } from '@/components/layout/Footer'
@@ -38,6 +38,8 @@ const AppContent = () => {
   const [universeQuery, setUniverseQuery] = useState<string | null>(null)
   // The browse page; `visit` remounts it, so a link in the header starts with fresh filters.
   const [browse, setBrowse] = useState<{ mediaType: MediaType | null; visit: number } | null>(null)
+  // Counts visits apart from `browse`, which closePages() empties before a new visit is set.
+  const browseVisits = useRef(0)
   const [inboxOpen, setInboxOpen] = useState(false)
   const [friendsOpen, setFriendsOpen] = useState(false)
   const [communityOpen, setCommunityOpen] = useState(false)
@@ -111,7 +113,8 @@ const AppContent = () => {
         }}
         onBrowseClick={(mediaType) => {
           closePages()
-          setBrowse((current) => ({ mediaType, visit: (current?.visit ?? 0) + 1 }))
+          browseVisits.current += 1
+          setBrowse({ mediaType, visit: browseVisits.current })
         }}
         onSelectMedia={(id) => setSelectedMediaId(id)}
         onSelectFranchise={(id) => {

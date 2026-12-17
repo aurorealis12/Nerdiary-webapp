@@ -43,6 +43,8 @@ class ExternalWork:
     description: str = ""
     # Music only: album, ep, single...
     kind: str = ""
+    # Books only: the median page count of the editions (Open Library).
+    pages: int | None = None
 
     def to_cache(self) -> dict:
         data = asdict(self)
@@ -55,6 +57,22 @@ class ExternalWork:
         if data.get("release_date"):
             data["release_date"] = date.fromisoformat(data["release_date"])
         return cls(**data)
+
+
+@dataclass(frozen=True)
+class PopularFilters:
+    """Narrows the popular works at the source. A source uses what it can and ignores the rest."""
+
+    year_from: int | None = None
+    year_to: int | None = None
+    pages_min: int | None = None  # books only
+    pages_max: int | None = None
+
+    def key(self) -> str:
+        return f"{self.year_from}-{self.year_to}-{self.pages_min}-{self.pages_max}"
+
+
+NO_FILTERS = PopularFilters()
 
 
 class Provider:
@@ -93,7 +111,9 @@ class Provider:
         """Other works of a creator (author, director, band, studio), the best known first."""
         return []
 
-    def popular(self, media_type: str, genres: list[str]) -> list[ExternalWork] | None:
+    def popular(
+        self, media_type: str, genres: list[str], filters: PopularFilters = NO_FILTERS
+    ) -> list[ExternalWork] | None:
         """The most popular works, of the given genres (keys from genres.py) when there are any.
 
         None when the source cannot answer: it has no popularity, or none of the genres.

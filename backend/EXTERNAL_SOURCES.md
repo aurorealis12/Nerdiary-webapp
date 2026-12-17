@@ -44,8 +44,11 @@ Search results use `EXTERNAL_SEARCH_CACHE_SECONDS` (also short). Both can be cha
   (Director, Creator), IGDB company `developed`, Open Library `search.json?author=` (same author name only),
   MusicBrainz release groups of the artist. Cached like searches.
 - "Popular" (`GET /api/external/popular/`): TMDB discover sorted by popularity (at least 100 votes; series
-  without talk shows, news, reality and soaps), IGDB the games with the most ratings, Open Library the daily
-  trending books, or the works of a subject (sorted by editions), comics from the `comics` subject.
+  without talk shows, news, reality and soaps), IGDB the games with the most ratings, Open Library
+  `search.json` sorted by `readinglog` (how many readers have the book on their shelves), of a subject
+  (`subject_key`, comics: `comics`), first published in the last ten years unless years are chosen.
+  Years go to the sources (TMDB `primary_release_date` / `first_air_date`, IGDB `first_release_date`,
+  Open Library `first_publish_year`), the book length to Open Library (`number_of_pages_median`).
   MusicBrainz has no popularity. Genres are matched by name (`providers/genres.py`); the genre lists of
   TMDB and IGDB are cached for `EXTERNAL_GENRE_CACHE_SECONDS` (a day).
 - The cache is Django's default (memory of one process). With several server processes in
@@ -146,7 +149,8 @@ Source: MusicBrainz Data License, MusicBrainz Database, API Rate Limiting, Cover
 
 1. All providers: store a **small record** only (title, original title, release date, at most 10
    creators, genres, source and id, cover link), as little as possible because of the hosted
-   database size. Everything long is fetched live.
+   database size. Everything long is fetched live. Books also keep their page count (one number,
+   `BookDetails.page_count`) for the length filter on the browse page.
 2. IGDB: the FAQ ("we prefer if you store and serve the data") is taken as the authorisation the
    Twitch agreement asks for.
 3. MusicBrainz genres stay (CC BY-NC-SA): the app stays non-commercial and credits MusicBrainz.

@@ -12,7 +12,7 @@ from django.test import SimpleTestCase, override_settings
 from django.urls import reverse
 from rest_framework.test import APITestCase
 
-from .models import Credit, Genre, MusicDetails, Person, Work
+from .models import BookDetails, Credit, Genre, MusicDetails, Person, Work
 from .providers import NotFound, ProviderError, http
 from .providers.igdb import TOKEN_CACHE_KEY, IGDBProvider, apicalypse_text
 from .providers.musicbrainz import MusicBrainzProvider, lucene_text
@@ -434,7 +434,7 @@ class IGDBTests(ExternalTestCase):
 class OpenLibraryTests(ExternalTestCase):
     SEARCH = {"docs": [
         {"key": "/works/OL2852373W", "title": "Lalka", "author_name": ["Bolesław Prus"],
-         "first_publish_year": 1890, "cover_i": 912117},
+         "first_publish_year": 1890, "cover_i": 912117, "number_of_pages_median": 680},
         {"key": "/books/OL1M", "title": "An edition, not a work"},
         {"key": "/works/OL5W", "title": "No cover"},
     ]}
@@ -459,9 +459,12 @@ class OpenLibraryTests(ExternalTestCase):
         work = OpenLibraryProvider().fetch("OL2852373W")
         self.assertEqual(work.description, "Powieść o\n\nWokulskim")
         self.assertEqual(work.release_date, date(1890, 1, 1))  # the first edition, not the work record's date
+        self.assertEqual(work.pages, 680)
         response = self.import_work("openlibrary", "OL2852373W", media_type="comic")
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.data["media_type"], "comic")
+        # The page count is kept: the browse page filters books by length.
+        self.assertEqual(BookDetails.objects.get(work_id=response.data["id"]).page_count, 680)
         self.assertEqual(Credit.objects.get(work_id=response.data["id"]).role, "author")
 
     def test_media_type_of_another_source_is_ignored(self):
@@ -610,8 +613,15 @@ TMDB_GENRES = {"genres": [{"id": 14, "name": "Fantasy"}, {"id": 878, "name": "Sc
 
 @override_settings(TMDB_API_KEY=TMDB_KEY, IGDB_CLIENT_ID="client", IGDB_CLIENT_SECRET="secret")
 class PopularTests(ExternalTestCase):
-    def popular(self, types=(), genres=()):
-        return self.client.get(reverse("external-popular"), {"type": list(types), "genre": list(genres)})
+    def popular(self, types=(), genres=(), **filters):
+        return self.client.get(reverse("external-popular"), {"type": list(types), "genre": list(genres), **filters})
+
+    @staticmethod
+    def books(url, kwargs):
+        if "subject_key:" in kwargs["params"]["q"]:
+            return {"docs": [{"key": "/works/OL7W", "title": "Hobbit", "author_name": ["J.R.R. Tolkien"],
+                              "cover_i": 14, "first_publish_year": 1937, "number_of_pages_median": 310}]}
+        return OpenLibraryTests.SEARCH
 
     def routes(self):
         return [
@@ -621,9 +631,7 @@ class PopularTests(ExternalTestCase):
             ("id.twitch.tv", {"access_token": "t", "expires_in": 5000000}),
             ("/v4/genres", [{"id": 12, "name": "Role-playing (RPG)"}, {"id": 31, "name": "Adventure"}]),
             ("api.igdb.com/v4/games", [IGDB_GAME]),
-            ("/trending/daily.json", {"works": OpenLibraryTests.SEARCH["docs"]}),
-            ("/subjects/", {"works": [{"key": "/works/OL7W", "title": "Hobbit", "authors": [{"name": "J.R.R. Tolkien"}],
-                                       "cover_id": 14, "first_publish_year": 1937}]}),
+            ("openlibrary.org/search.json", self.books),
         ]
 
     def test_without_anything_four_types_a_few_each(self):
@@ -665,18 +673,43 @@ class PopularTests(ExternalTestCase):
         self.assertIn("where total_rating_count > 20 & genres = (12);", body)
         self.assertIn("sort total_rating_count desc;", body)
 
-    def test_books_trending_or_by_subject(self):
+    def test_books_recent_ones_most_read(self):
         fake = fake_http(self, self.routes())
-        self.assertEqual(self.popular(["book"]).data["results"][0]["external_id"], "OL2852373W")
+        first = self.popular(["book"]).data["results"][0]
+        self.assertEqual((first["external_id"], first["pages"]), ("OL2852373W", 680))
+        params = fake.calls[-1][1]["params"]
+        self.assertEqual(params["sort"], "readinglog")
+        # Without chosen years: the last ten years, not the classics of all time.
+        self.assertEqual(params["q"], f"first_publish_year:[{date.today().year - 10} TO *]")
         result = self.popular(["book"], ["Sci-Fi"]).data["results"][0]
         self.assertEqual((result["title"], result["creators"], result["release_date"]), ("Hobbit", ["J.R.R. Tolkien"], "1937-01-01"))
         self.assertEqual(result["cover"], "https://covers.openlibrary.org/b/id/14-L.jpg")
-        self.assertIn("https://openlibrary.org/subjects/science_fiction.json", fake.urls())
+        self.assertTrue(fake.calls[-1][1]["params"]["q"].startswith("subject_key:science_fiction AND "))
+
+    def test_years_and_pages_at_the_sources(self):
+        fake = fake_http(self, self.routes())
+        self.popular(["book"], year_from=1900, year_to=1950, pages_max=200)
+        self.assertEqual(
+            fake.calls[-1][1]["params"]["q"],
+            "first_publish_year:[1900 TO 1950] AND number_of_pages_median:[0 TO 200]",
+        )
+        self.popular(["book"], year_to=1950, pages_min=400)
+        self.assertEqual(
+            fake.calls[-1][1]["params"]["q"], "first_publish_year:[* TO 1950] AND number_of_pages_median:[400 TO 100000]"
+        )
+        self.popular(["movie", "series", "game"], year_from=1990, year_to=1999)
+        movie = next(kw for url, kw in fake.calls if "/discover/movie" in url)["params"]
+        self.assertEqual((movie["primary_release_date.gte"], movie["primary_release_date.lte"]), ("1990-01-01", "1999-12-31"))
+        tv = next(kw for url, kw in fake.calls if "/discover/tv" in url)["params"]
+        self.assertEqual(tv["first_air_date.gte"], "1990-01-01")
+        body = next(kw["data"].decode() for url, kw in fake.calls if url.endswith("/v4/games"))
+        self.assertIn("first_release_date >= 631152000 & first_release_date < 946684800", body)
+        self.assertEqual(self.popular(["book"], year_from="19x").status_code, 400)
 
     def test_comics_and_music(self):
         fake = fake_http(self, self.routes())
         self.assertEqual(self.popular(["comic"]).data["results"][0]["media_type"], "comic")
-        self.assertIn("https://openlibrary.org/subjects/comics.json", fake.urls())
+        self.assertTrue(fake.calls[-1][1]["params"]["q"].startswith("subject_key:comics AND "))
         self.assertEqual(self.popular(["music"]).data["results"], [])  # MusicBrainz has no popularity
 
     def test_source_down_is_listed(self):
