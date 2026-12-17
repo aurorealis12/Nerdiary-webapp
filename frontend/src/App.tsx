@@ -1,122 +1,171 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useEffect, useRef } from 'react'
+import { AuthProvider, useAuth } from '@/contexts/AuthContext'
+import { Header } from '@/components/layout/Header'
+import { Footer } from '@/components/layout/Footer'
+import { GuestHome } from '@/components/home/GuestHome'
+import { UserHome } from '@/components/home/UserHome'
+import { MediaPage } from '@/components/media/MediaPage'
+import { ResetPasswordPage } from '@/components/layout/ResetPasswordPage'
+import { ProfilePage } from '@/components/profile/ProfilePage'
+import { LibraryPage } from '@/components/library/LibraryPage'
+import { FranchisePage } from '@/components/franchise/FranchisePage'
+import { ExternalUniversePage } from '@/components/franchise/ExternalUniversePage'
+import { BrowsePage } from '@/components/browse/BrowsePage'
+import { InboxPage } from '@/components/social/InboxPage'
+import { FriendsPage } from '@/components/social/FriendsPage'
+import { CommunityPage } from '@/components/social/CommunityPage'
+import { DataSourcesPage } from '@/components/layout/DataSourcesPage'
+import { NotFoundPage } from '@/components/layout/NotFoundPage'
+import { MouseLoader } from '@/components/layout/MouseLoader'
+import { goBack, navigate, paths, useRoute, type Route } from '@/router'
 
-function App() {
-  const [count, setCount] = useState(0)
+// Profiles, the library and the social pages are for logged-in users only.
+const MEMBERS_ONLY: Route['name'][] = ['library', 'profile', 'inbox', 'friends', 'community', 'universe']
+
+const AppContent = () => {
+  const { user, isLoading } = useAuth()
+  const { route, visit } = useRoute()
+
+  // A guest on a members-only address goes to the home page.
+  const blocked = !isLoading && !user && MEMBERS_ONLY.includes(route.name)
+  // Your own library on your profile is just your library.
+  const ownProfileLibrary = route.name === 'profile' && route.library && user?.username === route.username
+  useEffect(() => {
+    if (blocked) navigate(paths.home(), { replace: true })
+    else if (ownProfileLibrary) navigate(paths.library(), { replace: true })
+  }, [blocked, ownProfileLibrary])
+
+  // When someone logs out (or the session ends), the page they had open must not come back for
+  // the next account: a profile would show the previous user. A guest who logs in keeps the page.
+  const currentId = user?.id ?? null
+  const previousId = useRef(currentId)
+  useEffect(() => {
+    if (previousId.current !== null && previousId.current !== currentId) navigate(paths.home(), { replace: true })
+    previousId.current = currentId
+  }, [currentId])
+
+  const openWork = (id: number) => navigate(paths.work(id))
+  const openProfile = (username: string) => navigate(paths.profile(username))
+  const openLibrary = (status: Parameters<typeof paths.library>[0] = null) => navigate(paths.library(status))
+  const openFranchise = (id: number) => navigate(paths.franchise(id))
+  const openUniverse = (name: string) => navigate(paths.universe(name))
+  const goHome = () => navigate(paths.home())
+
+  const renderPage = () => {
+    if (route.name === 'reset') {
+      return (
+        <ResetPasswordPage
+          uid={route.uid}
+          token={route.token}
+          onDone={() => navigate(paths.home(), { replace: true })}
+        />
+      )
+    }
+    if (isLoading || blocked) {
+      return (
+        <div className="flex min-h-[50vh] items-center justify-center text-sm text-[#7D6149]">
+          <MouseLoader label="Ładowanie sesji..." size={56} />
+        </div>
+      )
+    }
+
+    switch (route.name) {
+      case 'home':
+        return user ? (
+          <UserHome onSelectMedia={openWork} onOpenProfile={openProfile} onOpenLibrary={openLibrary} />
+        ) : (
+          <GuestHome onSelectMedia={openWork} />
+        )
+      case 'sources':
+        return <DataSourcesPage onBack={() => goBack()} />
+      case 'work':
+        return (
+          <MediaPage
+            mediaId={route.id}
+            onOpenProfile={openProfile}
+            onBack={() => goBack()}
+            onHome={goHome}
+            onSelectMedia={openWork}
+            onOpenFranchise={openFranchise}
+            onOpenUniverse={openUniverse}
+          />
+        )
+      case 'universe':
+        return <ExternalUniversePage query={route.query} onBack={() => goBack()} onSelectMedia={openWork} />
+      case 'franchise':
+        return <FranchisePage franchiseId={route.id} onBack={() => goBack()} onSelectMedia={openWork} />
+      case 'browse':
+        return (
+          <BrowsePage
+            key={visit}
+            initialMediaTypes={route.mediaTypes}
+            onSelectMedia={openWork}
+            onMediaTypesChange={(mediaTypes) => navigate(paths.browse(mediaTypes), { replace: true })}
+          />
+        )
+      case 'library':
+        return (
+          <LibraryPage
+            key={visit}
+            initialStatus={route.status}
+            onSelectMedia={openWork}
+            onStatusChange={(status) => navigate(paths.library(status), { replace: true })}
+          />
+        )
+      case 'inbox':
+        return <InboxPage onSelectMedia={openWork} onOpenProfile={openProfile} />
+      case 'friends':
+        return <FriendsPage onOpenProfile={openProfile} />
+      case 'community':
+        return <CommunityPage onOpenProfile={openProfile} />
+      case 'profile': {
+        const { username } = route
+        return (
+          <ProfilePage
+            key={username}
+            username={username}
+            onSelectMedia={openWork}
+            onUsernameChanged={(name) => navigate(paths.profile(name), { replace: true })}
+            showLibrary={route.library}
+            onShowLibrary={(show) =>
+              show ? navigate(paths.profileLibrary(username)) : goBack(paths.profile(username))
+            }
+          />
+        )
+      }
+      case 'notFound':
+        return <NotFoundPage onHomeClick={goHome} />
+    }
+  }
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+    <div className="flex min-h-screen flex-col overflow-hidden bg-[#FAF6F0] text-[#3B2A1E]">
+      <Header
+        onHomeClick={goHome}
+        onProfileClick={() => user && openProfile(user.username)}
+        onLibraryClick={() => openLibrary()}
+        onInboxClick={() => navigate(paths.inbox())}
+        onFriendsClick={() => navigate(paths.friends())}
+        onCommunityClick={() => navigate(paths.community())}
+        onBrowseClick={(mediaType) => navigate(paths.browse(mediaType ? [mediaType] : []))}
+        onSelectMedia={openWork}
+        onSelectFranchise={openFranchise}
+        onOpenUniverse={openUniverse}
+      />
 
-      <div className="ticks"></div>
+      <main className="flex-1 overflow-y-auto pt-6">
+        <div className="mx-auto w-[92%] pb-6 lg:w-[75%]">{renderPage()}</div>
+      </main>
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+      <Footer onSourcesClick={() => navigate(paths.sources())} />
+    </div>
   )
 }
 
-export default App
+export const App = () => {
+  return (
+    <AuthProvider>
+      <AppContent />
+    </AuthProvider>
+  )
+}

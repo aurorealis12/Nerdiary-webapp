@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg
+  
+  
+   viewBox="-12.033 -12.033 224.609 216.276"
+   version="1.1"
+   id="svg1"
+   xml:space="preserve"
+   inkscape:version="1.4 (86a8ad7, 2024-10-11)"
+   sodipodi:docname="myszy.svg"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg"><style>
+    #powieka {
+      transform-box: fill-box;
+      transform-origin: center top;
+      animation: mrugniecie 4s infinite;
+    }
+    @keyframes mrugniecie {
+      0%, 90%, 100% { scale: 1 0; }
+      95%           { scale: 1 1; }
+    }
+    #uchoL {
+      transform-box: fill-box;
+      transform-origin: left bottom;
+      animation: ucho-ruch 2.4s ease-in-out infinite alternate;
+    }
+    #uchoP {
+      transform-box: fill-box;
+      transform-origin: right bottom;
+      animation: ucho-ruch 2.4s ease-in-out infinite alternate-reverse;
+    }
+    @keyframes ucho-ruch {
+      from { transform: rotate(-2deg); }
+      to   { transform: rotate(4deg); }
+    }
+    #lapa {
+      transform-box: fill-box;
+      transform-origin: right center;
+      animation: lapa-ruch 0.9s ease-in-out infinite alternate;
+    }
+    @keyframes lapa-ruch {
+      from { transform: rotate(0deg); }
+      to   { transform: rotate(-6deg); }
+    }
+    #ogon {
+      transform-box: fill-box;
+      transform-origin: right bottom;
+      animation: ogon-machanie 2.6s ease-in-out infinite alternate;
+    }
+     @keyframes ogon-machanie {
+      from { transform: rotate(-3deg); }
+      to   { transform: rotate(4deg); }
+    }
+ #nos {
+      transform-box: fill-box;
+      transform-origin: right;
+      animation: nos-machanie 2s infinite;
+    }
+     @keyframes nos-machanie {
+         0%   { translate: 0 0; }
+         8%   { translate: 0 -3px; }
+         16%  { translate: 0 0; }
+         24%  { translate: 0 -3px; }
+         32%  { translate: 0 0; }
+         100% { translate: 0 0; }
+    }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style><defs
+     id="defs1"><linearGradient
+       id="swatch4"
+       inkscape:swatch="solid"><stop
+         style="stop-color:#b69338;stop-opacity:1;"
+         offset="0"
+         id="stop4" /></linearGradient></defs><g
+     inkscape:label="Warstwa 1"
+     inkscape:groupmode="layer"
+     id="layer1"
+     transform="translate(766.76245,36.374952)"><path
+       style="fill:#bf9d81;fill-opacity:1;stroke:#000000;stroke-width:2.6;stroke-linecap:butt;stroke-linejoin:miter;stroke-dasharray:none;stroke-opacity:1"
+       d="m -710.1167,-5.49608 c -4.3088,-2.06593 -16.6127,-20.78621 4.8917,-28.64832 22.5172,-5.00481 29.3931,11.1605 32.9069,18.4726 z"
+       id="uchoP"
+       sodipodi:nodetypes="cccc"
+       inkscape:export-filename="mysz-muzyka.svg"
+       inkscape:export-xdpi="96"
+       inkscape:export-ydpi="96" /><path
+       d="m -639.4525,-20.68412 c -8.1171,-0.21706 -17.0684,3.63023 -24.6543,10.80451 l 11.2411,36.23603 c 45.4485,1.21492 40.4705,-46.31702 13.4132,-47.04054 z"
+       style="fill:#bf9d81;fill-opacity:1;stroke:#000000;stroke-width:2.6;stroke-dasharray:none"
+       id="uchoL"
+       sodipodi:nodetypes="sccs" /><path
+       style="fill:#bf9d81;fill-opacity:1;stroke:#000000;stroke-width:2.6;stroke-linecap:butt;stroke-linejoin:round;stroke-dasharray:none;stroke-opacity:1"
+       d="m -692.5287,39.49069 c -6.8619,13.4745 -9.6399,22.54939 -39.6746,24.33373 1.3131,1.83919 2.6823,3.42269 4.1035,4.77615 21.6953,20.66127 55.5174,-12.28344 87.1481,-7.55337 l -11.2412,-28.03669 z"
+       id="lapa"
+       sodipodi:nodetypes="ccsccc" /><path
+       style="fill:#6b4423;fill-opacity:1;stroke:#000000;stroke-width:2.6;stroke-linecap:butt;stroke-linejoin:miter;stroke-dasharray:none;stroke-opacity:1"
+       d="m -755.7978,56.75084 c -29.6373,81.61062 58.357,101.37656 97.6285,77.05541 l 35.5352,4.48866 c -76.5668,42.98939 -174.0951,-4.67233 -133.1637,-81.54407 z"
+       id="ogon"
+       sodipodi:nodetypes="cccc" /><path
+       style="fill:#bf9d81;fill-opacity:1;stroke:#000000;stroke-width:2.6;stroke-linecap:butt;stroke-linejoin:miter;stroke-dasharray:none;stroke-opacity:1"
+       d="m -657.9823,27.57452 c 149.6184,14.90605 96.4501,180.61769 -34.5884,99.88057 -33.7638,-20.06815 -1.3508,-81.51093 41.3214,-74.4448 z"
+       id="path15-0-13"
+       sodipodi:nodetypes="cccc" /><path
+       style="fill:#bf9d81;fill-opacity:1;stroke:#000000;stroke-width:2.6;stroke-linecap:butt;stroke-linejoin:miter;stroke-dasharray:none;stroke-opacity:1"
+       d="m -651.0026,38.1682 c -26.1546,4.78208 -49.1641,25.28898 -82.1264,-3.96746 5.9647,-5.9165 8.3328,-14.48372 10.7122,-26.84645 8.573,-50.61804 95.992,-28.48507 71.4142,30.81391 z"
+       id="path14-2-8"
+       sodipodi:nodetypes="cccc" /><ellipse
+       style="fill:#000000;fill-opacity:1;stroke:#000000;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:3.8;stroke-dasharray:none;stroke-opacity:1"
+       id="path18-4-7"
+       cx="-686.84198"
+       cy="25.406219"
+       rx="6.4801798"
+       ry="6.4140549" /><ellipse
+       style="fill:#bf9d81;fill-opacity:1;stroke:none;stroke-width:4.15418;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:3.8;stroke-dasharray:none;stroke-opacity:1"
+       id="powieka"
+       cx="-687.00031"
+       cy="23.864111"
+       rx="10.354"
+       ry="10.248123"
+       inkscape:transform-center-x="37.652009"
+       inkscape:transform-center-y="-28.687245" /><ellipse
+       style="fill:#6b4423;fill-opacity:1;stroke:#000000;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:3.8;stroke-dasharray:none;stroke-opacity:1"
+       id="nos"
+       cx="-732.57867"
+       cy="34.593445"
+       rx="4.4423866"
+       ry="4.3970556" /><path
+       style="fill:#bf9d81;fill-opacity:1;stroke:none;stroke-width:0.264583px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1"
+       d="m -681.9218,42.44322 c -8.9881,13.81464 -0.3415,17.16132 8.0422,20.85359 l 41.6136,-10.66058 -13.1854,-21.97575 -9.819,-1.68325 z"
+       id="path24-6-2"
+       sodipodi:nodetypes="cccccc" /></g></svg>

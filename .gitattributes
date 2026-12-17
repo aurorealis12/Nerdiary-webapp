@@ -1,0 +1,17 @@
+# Text files are stored with LF in the repository; the working tree uses the
+# platform's line endings (CRLF on Windows), so no core.autocrlf setting is needed.
+* text=auto
+
+# Shell scripts must keep LF everywhere.
+*.sh text eol=lf
+
+# Binary files: never convert or diff them as text.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary

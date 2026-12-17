@@ -9,6 +9,8 @@ https://docs.djangoproject.com/en/6.1/topics/settings/
 For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
+import sys
+
 from decouple import config, Csv
 from pathlib import Path
 
@@ -36,10 +38,12 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'django.contrib.postgres',
     'corsheaders',
     'rest_framework',
     'drf_spectacular',
-    'homepage',
+    'accounts',
+    'library',
     'core',
 ]
 
@@ -79,10 +83,20 @@ WSGI_APPLICATION = 'core.wsgi.application'
 
 DATABASES = {
     'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        'ENGINE': 'django.db.backends.postgresql',
+        'NAME': config('DB_NAME'),
+        'USER': config('DB_USER'),
+        'PASSWORD': config('DB_PASSWORD'),
+        'HOST': config('DB_HOST', default='localhost'),
+        'PORT': config('DB_PORT', default='5432'),
+        # Hosted databases need DB_SSLMODE=require. Locally the default is fine.
+        'OPTIONS': {'sslmode': config('DB_SSLMODE', default='prefer')},
     }
 }
+
+
+# Custom user model
+AUTH_USER_MODEL = 'accounts.User'
 
 
 # Password validation
@@ -103,11 +117,16 @@ AUTH_PASSWORD_VALIDATORS = [
     },
 ]
 
+# Tests only: a fast hasher. Every test creates users and logs in, and the default
+# PBKDF2 hasher made most of the test time. Never used by the running app.
+if len(sys.argv) > 1 and sys.argv[1] == 'test':
+    PASSWORD_HASHERS = ['django.contrib.auth.hashers.MD5PasswordHasher']
+
 
 # Internationalization
 # https://docs.djangoproject.com/en/6.1/topics/i18n/
 
-LANGUAGE_CODE = 'en-us'
+LANGUAGE_CODE = 'pl'
 
 TIME_ZONE = 'UTC'
 
@@ -121,24 +140,82 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 
+# User uploads (work covers)
+MEDIA_URL = 'media/'
+MEDIA_ROOT = BASE_DIR / 'media'
+
 
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
-MAILERS = {
-    'default': {
-        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
-    },
-}
+_smtp_host = config('EMAIL_HOST', default='')
+if _smtp_host:
+    MAILERS = {
+        'default': {
+            'BACKEND': 'django.core.mail.backends.smtp.EmailBackend',
+            'OPTIONS': {
+                'host': _smtp_host,
+                'port': config('EMAIL_PORT', default=587, cast=int),
+                'username': config('EMAIL_HOST_USER', default=''),
+                'password': config('EMAIL_HOST_PASSWORD', default=''),
+                'use_tls': config('EMAIL_USE_TLS', default=True, cast=bool),
+            },
+        },
+    }
+else:
+    MAILERS = {
+        'default': {
+            'BACKEND': 'django.core.mail.backends.console.EmailBackend',
+        },
+    }
+
+# Extra frontend origins, e.g. a temporary tunnel (ngrok): EXTRA_ORIGINS in .env,
+# comma separated, scheme and host only (https://example.ngrok-free.dev).
+EXTRA_ORIGINS = config('EXTRA_ORIGINS', default='', cast=Csv())
 
 CORS_ALLOWED_ORIGINS = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
     "http://127.0.0.1:3000",
+    *EXTRA_ORIGINS,
+]
+
+# Password reset emails. Without EMAIL_HOST in .env the email is printed in the runserver
+# terminal. (Names starting with EMAIL_ must not be module-level settings: Django 6.1 rejects
+# the old EMAIL_* settings next to MAILERS.)
+DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default='Nerdiary <no-reply@nerdiary.local>')
+# Base address of the frontend, used in the reset link.
+FRONTEND_URL = config('FRONTEND_URL', default='http://localhost:5173')
+PASSWORD_RESET_TIMEOUT = 60 * 60  # seconds
+
+# The frontend sends the session and CSRF cookies from another port.
+CORS_ALLOW_CREDENTIALS = True
+CSRF_TRUSTED_ORIGINS = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    *EXTRA_ORIGINS,
 ]
 
 REST_FRAMEWORK = {
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework.authentication.SessionAuthentication',
+    ],
+    # Public views must opt out with AllowAny.
+    'DEFAULT_PERMISSION_CLASSES': [
+        'rest_framework.permissions.IsAuthenticated',
+    ],
+    'DEFAULT_THROTTLE_RATES': {
+        'login': '10/min',
+        'register': '20/hour',
+        'password_reset': '5/hour',
+        'password_reset_confirm': '20/hour',
+        'password_change': '10/hour',
+        'username_change': '10/hour',
+        'external_search': '30/min',
+        'external_import': '20/min',
+        'external_live': '60/min',
+    },
 }
 
 SPECTACULAR_SETTINGS = {
@@ -147,3 +224,19 @@ SPECTACULAR_SETTINGS = {
     'VERSION': '1.0.0',
     'SERVE_INCLUDE_SCHEMA': False,
 }
+
+# External catalogue (see EXTERNAL_SOURCES.md). A missing key turns that provider off.
+TMDB_API_KEY = config('TMDB_API_KEY', default='')
+IGDB_CLIENT_ID = config('IGDB_CLIENT_ID', default='')
+IGDB_CLIENT_SECRET = config('IGDB_CLIENT_SECRET', default='')
+# Sent in the User-Agent to Open Library and MusicBrainz, as their terms ask.
+EXTERNAL_CONTACT = config('EXTERNAL_CONTACT', default='https://github.com/aurorealis12/Nerdiary-webapp')
+# Descriptions and cover links are fetched live and kept only this long (Maria's decision: minutes).
+EXTERNAL_LIVE_CACHE_SECONDS = config('EXTERNAL_LIVE_CACHE_SECONDS', default=300, cast=int)
+EXTERNAL_SEARCH_CACHE_SECONDS = config('EXTERNAL_SEARCH_CACHE_SECONDS', default=300, cast=int)
+# The genre lists of TMDB and IGDB change rarely.
+EXTERNAL_GENRE_CACHE_SECONDS = config('EXTERNAL_GENRE_CACHE_SECONDS', default=24 * 3600, cast=int)
+# How long a failed provider is left alone before it is asked again.
+EXTERNAL_FAILURE_CACHE_SECONDS = config('EXTERNAL_FAILURE_CACHE_SECONDS', default=60, cast=int)
+EXTERNAL_HTTP_TIMEOUT = config('EXTERNAL_HTTP_TIMEOUT', default=5, cast=int)
+EXTERNAL_MAX_RESPONSE_BYTES = 2 * 1024 * 1024

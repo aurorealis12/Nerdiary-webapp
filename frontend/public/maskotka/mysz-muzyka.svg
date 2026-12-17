@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg
+  
+  
+   viewBox="-13.033 -13.033 226.609 243.284"
+   version="1.1"
+   id="svg1"
+   xmlns="http://www.w3.org/2000/svg"><style>
+    #powieka-muzyka {
+      transform-box: fill-box;
+      transform-origin: center top;
+      animation: mrugniecie 4s infinite;
+    }
+    @keyframes mrugniecie {
+      0%, 90%, 100% { scale: 1 0; }
+      95%           { scale: 1 1; }
+    }
+    #uchoL-muzyka {
+      transform-box: fill-box;
+      transform-origin: left bottom;
+      animation: ucho-ruch 2.4s ease-in-out infinite alternate;
+    }
+    #uchoP-muzyka {
+      transform-box: fill-box;
+      transform-origin: right bottom;
+      animation: ucho-ruch 2.4s ease-in-out infinite alternate-reverse;
+    }
+    @keyframes ucho-ruch {
+      from { transform: rotate(-2deg); }
+      to   { transform: rotate(4deg); }
+    }
+    #lapa-muzyka {
+      transform-box: fill-box;
+      transform-origin: right center;
+      animation: lapa-ruch 0.9s ease-in-out infinite alternate;
+    }
+    @keyframes lapa-ruch {
+      from { transform: rotate(0deg); }
+      to   { transform: rotate(-6deg); }
+    }
+    #ogon-muzyka {
+      transform-box: fill-box;
+      transform-origin: right bottom;
+      animation: ogon-machanie 2.6s ease-in-out infinite alternate;
+    }
+     @keyframes ogon-machanie {
+      from { transform: rotate(-3deg); }
+      to   { transform: rotate(4deg); }
+    }
+    #anim-nuta1, #anim-nuta2, #anim-nuta3 {
+      transform-box: fill-box;
+      transform-origin: center bottom;
+      animation: nutka-skok 1.8s ease-in-out infinite;
+    }
+    #anim-nuta2 { animation-delay: 0.4s; }
+    #anim-nuta3 { animation-delay: 0.8s; }
+    @keyframes nutka-skok {
+      0%, 100% { transform: translateY(0px) rotate(0deg); }
+      50%      { transform: translateY(-8px) rotate(6deg); }
+    }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+  <g id="layer1" transform="translate(1216.2968,-255.87967)">
+    <path
+       style="fill:#bf9d81;stroke:#000000;stroke-width:2.6"
+       d="m -1159.6509,311.76689 c -4.3088,-2.06593 -16.6127,-20.78621 4.8917,-28.64832 22.5172,-5.00481 29.3931,11.1605 32.9069,18.4726 z"
+       id="uchoP-muzyka" />
+    <path
+       d="m -1088.9867,296.57885 c -8.1171,-0.21706 -17.0684,3.63023 -24.6543,10.80451 l 11.2411,36.23603 c 45.4485,1.21492 40.4705,-46.31702 13.4132,-47.04054 z"
+       style="fill:#bf9d81;stroke:#000000;stroke-width:2.6"
+       id="uchoL-muzyka" />
+    <path
+       style="fill:#376e12;stroke:#000000;stroke-width:2.27711"
+       d="m -1091.1506,342.17751 c -6.2757,-2.67575 -5.5286,2.69231 -5.8971,-3.15989 -3.1349,-49.77582 -38.7358,-57.61357 -60.333,-35.87847 l -3.8653,-4.5219 c 34.7945,-31.99373 68.2486,-5.88819 70.0954,43.56026 z"
+       id="path17-6-7" />
+    <g id="g29" transform="translate(-912.97978,159.58788)">
+      <ellipse style="fill:#338000;stroke:#000000;stroke-width:2.6" id="path27-4" cx="-251.14186" cy="-153.7686" rx="11.595717" ry="16.832493" transform="scale(1,-1)" />
+      <ellipse style="fill:#225500;stroke:#000000;stroke-width:2.6" id="path27-1-6" cx="-243.93024" cy="-154.85893" rx="11.595717" ry="16.832493" transform="scale(1,-1)" />
+    </g>
+    <path
+       style="fill:#bf9d81;stroke:#000000;stroke-width:2.6;stroke-linejoin:round"
+       d="m -1142.0629,356.75366 c -6.8619,13.4745 -9.6399,22.54939 -39.6746,24.33373 1.3131,1.83919 2.6823,3.42269 4.1035,4.77615 21.6953,20.66127 55.5174,-12.28344 87.1481,-7.55337 l -11.2412,-28.03669 z"
+       id="lapa-muzyka" />
+    <path
+       style="fill:#6b4423;stroke:#000000;stroke-width:2.6"
+       d="m -1205.332,374.01381 c -29.6373,81.61062 58.357,101.37656 97.6285,77.05541 l 35.5352,4.48866 c -76.5668,42.98939 -174.0951,-4.67233 -133.1637,-81.54407 z"
+       id="ogon-muzyka" />
+    <path
+       style="fill:#bf9d81;stroke:#000000;stroke-width:2.6"
+       d="m -1107.5165,344.83749 c 149.61836,14.90605 96.4501,180.61769 -34.5884,99.88057 -33.7638,-20.06815 -1.3508,-81.51093 41.3214,-74.4448 z"
+       id="path15-0" />
+    <path
+       style="fill:#bf9d81;stroke:#000000;stroke-width:2.6"
+       d="m -1100.5368,355.43117 c -26.1546,4.78208 -49.1641,25.28898 -82.1264,-3.96746 5.9647,-5.9165 8.3328,-14.48372 10.7122,-26.84645 8.573,-50.61804 95.992,-28.48507 71.4142,30.81391 z"
+       id="path14-2" />
+    <ellipse
+       style="fill:#000000;stroke:#000000;stroke-width:2.6"
+       id="path18-4"
+       cx="-1136.3762"
+       cy="342.66919"
+       rx="6.4801798"
+       ry="6.4140549" />
+    <ellipse
+       style="fill:#6b4423;stroke:#000000;stroke-width:2.6"
+       id="path18-9-8"
+       cx="-1182.1129"
+       cy="351.85641"
+       rx="4.4423866"
+       ry="4.3970556" />
+    <path
+       style="fill:#bf9d81;stroke:none"
+       d="m -1131.456,359.70619 c -8.9881,13.81464 -0.3415,17.16132 8.0422,20.85359 l 41.6136,-10.66058 -13.1854,-21.97575 -9.819,-1.68325 z"
+       id="path24-6" />
+
+    <!-- Nutki grupy  -->
+    <g id="anim-nuta1">
+      <g id="nuta1" transform="matrix(1.6010699,0.51308262,-0.51308262,1.6010699,-1320.268,-26.21319)">
+        <g id="g86-2-3-3" transform="matrix(0.70832798,-0.18353612,0.18353612,0.70832798,-6.2804734,87.71183)">
+          <ellipse style="fill:#000000" id="path54-7-7-5" cx="41.319603" cy="211.7121" rx="5.9893403" ry="3.7758884" transform="rotate(-30.964622)" />
+          <path style="fill:#000000" d="m 147.47982,156.13899 -2.19047,-15.16211 c 0.54762,-1.04165 1.09523,-0.54084 1.64285,-0.37649 0.87997,5.53557 12.66663,7.46353 7.66662,14.88831 0.22996,-2.45563 1.5487,-7.31878 -6.40026,-7.25591 l 1.30059,9.68596 z" id="path55-9-8-9" />
+        </g>
+      </g>
+    </g>
+
+    <g id="anim-nuta2">
+      <g id="nuta2" transform="matrix(1.6010699,0.51308262,-0.51308262,1.6010699,-1200.6442,-63.69706)">
+        <g id="g86-2-3-3-3" transform="matrix(0.70832798,-0.18353612,0.18353612,0.70832798,-6.2804734,87.71183)">
+          <ellipse style="fill:#000000" id="path54-7-7-5-5" cx="41.319603" cy="211.7121" rx="5.9893403" ry="3.7758884" transform="rotate(-30.964622)" />
+          <path style="fill:#000000" d="m 147.47982,156.13899 -2.19047,-15.16211 c 0.54762,-1.04165 1.09523,-0.54084 1.64285,-0.37649 0.87997,5.53557 12.66663,7.46353 7.66662,14.88831 0.22996,-2.45563 1.5487,-7.31878 -6.40026,-7.25591 l 1.30059,9.68596 z" id="path55-9-8-9-9" />
+        </g>
+      </g>
+    </g>
+
+    <g id="anim-nuta3">
+      <g id="nuta3" transform="matrix(1.883633,0.60363347,-0.60363347,1.883633,-1181.707,-63.97752)">
+        <g id="g86-2-3-6" transform="matrix(0.70832798,-0.18353612,0.18353612,0.70832798,-6.2804734,87.71183)">
+          <ellipse style="fill:#000000" id="path54-7-7-3" cx="41.319603" cy="211.7121" rx="5.9893403" ry="3.7758884" transform="rotate(-30.964622)" />
+          <path style="fill:#000000" d="m 147.47982,156.13899 -2.19047,-15.16211 c 0.54762,-1.04165 1.09523,-0.54084 1.64285,-0.37649 0.87997,5.53557 12.66663,7.46353 7.66662,14.88831 0.22996,-2.45563 1.5487,-7.31878 -6.40026,-7.25591 l 1.30059,9.68596 z" id="path55-9-8-6" />
+        </g>
+      </g>
+    </g>
+
+    <g id="g28" transform="translate(-936.54527,160.42951)">
+      <ellipse style="fill:#225500;stroke:#000000;stroke-width:2.6" id="path27" cx="-163.08817" cy="171.87846" rx="11.595717" ry="16.832493" />
+      <ellipse style="fill:#338000;stroke:#000000;stroke-width:2.6" id="path27-1" cx="-155.87654" cy="170.78813" rx="11.595717" ry="16.832493" />
+    </g>
+   <ellipse
+       style="fill:#bf9d81;fill-opacity:1;stroke:none;stroke-width:3.92552;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:3.8;stroke-dasharray:none;stroke-opacity:1"
+       id="powieka-muzyka"
+       cx="-1136.3762"
+       cy="342.28992"
+       rx="9.7840004"
+       ry="9.6840439" />
+  </g>
+</svg>

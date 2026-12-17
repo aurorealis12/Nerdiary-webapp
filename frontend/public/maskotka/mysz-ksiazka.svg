@@ -1,0 +1,208 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg
+  
+  
+   viewBox="-16.161 -16.161 301.665 226.523"
+   version="1.1"
+   id="svg1"
+   xml:space="preserve"
+   inkscape:version="1.4 (86a8ad7, 2024-10-11)"
+   sodipodi:docname="myszy.svg"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg"><style>
+    #powieka-ksiazka {
+      transform-box: fill-box;
+      transform-origin: center top;
+      animation: mrugniecie 7s infinite;
+    }
+    @keyframes mrugniecie {
+      0%, 90%, 100% { scale: 1 0; }
+      95%           { scale: 1 1; }
+    }
+    #uchoL-ksiazka {
+      transform-box: fill-box;
+      transform-origin: left bottom;
+      animation: ucho-ruch 2.4s ease-in-out infinite alternate;
+    }
+    #uchoP-ksiazka {
+      transform-box: fill-box;
+      transform-origin: right bottom;
+      animation: ucho-ruch 2.4s ease-in-out infinite alternate-reverse;
+    }
+    @keyframes ucho-ruch {
+      from { transform: rotate(-2deg); }
+      to   { transform: rotate(4deg); }
+    }
+    #lapa-ksiazka {
+      transform-box: fill-box;
+      transform-origin: right center;
+      animation: lapa-ruch 7.9s ease-in-out infinite alternate;
+    }
+    @keyframes lapa-ruch {
+      from { transform: rotate(0deg); }
+      to   { transform: rotate(-3deg); }
+    }
+    #ogon-ksiazka {
+      transform-box: fill-box;
+      transform-origin: right bottom;
+      animation: ogon-machanie 4.6s ease-in-out infinite alternate;
+    }
+     @keyframes ogon-machanie {
+      from { transform: rotate(1deg); }
+      to   { transform: rotate(-1deg); }
+    }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style><defs
+     id="defs1"><linearGradient
+       id="swatch4"
+       inkscape:swatch="solid"><stop
+         style="stop-color:#b69338;stop-opacity:1;"
+         offset="0"
+         id="stop4" /></linearGradient></defs><g
+     inkscape:label="Warstwa 1"
+     inkscape:groupmode="layer"
+     id="layer1"
+     transform="translate(745.81174,77.800613)"><path
+       style="fill:none;fill-opacity:1;stroke:#000000;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:3.8;stroke-dasharray:none;stroke-opacity:1"
+       id="path199-3"
+       sodipodi:type="arc"
+       sodipodi:cx="-692.56915"
+       sodipodi:cy="-29.000957"
+       sodipodi:rx="13.224855"
+       sodipodi:ry="13.224855"
+       sodipodi:start="2.0245819"
+       sodipodi:end="4.8136181"
+       sodipodi:arc-type="arc"
+       d="m -698.36655,-17.114536 a 13.224855,13.224855 0 0 1 -6.92149,-15.509492 13.224855,13.224855 0 0 1 14.05534,-9.534083"
+       sodipodi:open="true" /><path
+       style="fill:#bf9d81;fill-opacity:1;stroke:#000000;stroke-width:2.6;stroke-linecap:butt;stroke-linejoin:miter;stroke-dasharray:none;stroke-opacity:1"
+       d="m -687.29295,-46.921736 c -4.3088,-2.06593 -16.6127,-20.78621 4.8917,-28.648322 22.5172,-5.00481 29.3931,11.160502 32.9069,18.472602 z"
+       id="uchoP-ksiazka"
+       sodipodi:nodetypes="cccc"
+       inkscape:export-filename="animacja\mysz-gra.svg"
+       inkscape:export-xdpi="96"
+       inkscape:export-ydpi="96" /><path
+       d="m -616.62877,-62.109776 c -8.11708,-0.21706 -17.06838,3.63023 -24.65428,10.80451 l 11.2411,36.23602 c 45.44848,1.21492 40.47048,-46.31701 13.41318,-47.04053 z"
+       style="fill:#bf9d81;fill-opacity:1;stroke:#000000;stroke-width:2.6;stroke-dasharray:none"
+       id="uchoL-ksiazka"
+       sodipodi:nodetypes="sccs" /><path
+       style="fill:#6b4423;fill-opacity:1;stroke:#000000;stroke-width:2.6;stroke-linecap:butt;stroke-linejoin:miter;stroke-dasharray:none;stroke-opacity:1"
+       d="m -732.49725,51.508724 c -29.7729,51.164376 58.6239,63.556296 98.075,48.308569 l 35.6978,2.814087 c -76.9171,26.95146 -174.89149,-2.929237 -133.7728,-51.122656 z"
+       id="ogon-ksiazka"
+       sodipodi:nodetypes="cccc" /><g
+       id="lapa-ksiazka"><g
+         id="g194"
+         style="stroke:#000000;stroke-width:3.9;stroke-dasharray:none;stroke-opacity:1"
+         transform="translate(-79.349136,-268.72907)"><g
+           id="g191"
+           transform="matrix(1.024,0,0,1.0035039,86.891212,22.225467)"
+           style="stroke:#000000;stroke-width:3.84729;stroke-dasharray:none;stroke-opacity:1"><path
+             style="fill:#800000;stroke:#000000;stroke-width:3.84729;stroke-linecap:butt;stroke-linejoin:miter;stroke-dasharray:none;stroke-opacity:1"
+             d="m -712.76259,240.23708 -20.47954,13.27897 18.76888,39.93041 27.98805,-7.66812 z"
+             id="path190"
+             sodipodi:nodetypes="ccccc" /><path
+             style="fill:#c4c8b7;stroke:#000000;stroke-width:3.84729;stroke-linecap:butt;stroke-linejoin:miter;stroke-dasharray:none;stroke-opacity:1"
+             d="m -709.17518,240.07006 -22.01937,13.22485 9.19126,3.50459 20.63078,-5.09156 -5.75281,-11.24113 z"
+             id="path191" /></g><g
+           id="g193"
+           transform="matrix(0.98910048,0,0,0.98049401,62.335689,28.87319)"
+           style="stroke:#000000;stroke-width:3.96024;stroke-dasharray:none;stroke-opacity:1"><path
+             style="fill:#e2e3db;stroke:#000000;stroke-width:3.96024;stroke-linecap:butt;stroke-linejoin:miter;stroke-dasharray:none;stroke-opacity:1"
+             d="m -699.38879,245.42613 1.71924,3.96745 -31.07841,5.35607 -0.99187,-1.05799 z"
+             id="path192" /><path
+             style="fill:#aa0000;stroke:#000000;stroke-width:3.96024;stroke-linecap:butt;stroke-linejoin:miter;stroke-dasharray:none;stroke-opacity:1"
+             d="m -729.78212,253.70309 31.70121,-7.38759 16.8325,38.71473 -31.23364,7.85517 z"
+             id="path193" /></g></g><path
+         style="fill:#800000;stroke:none;stroke-width:0.268208px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1"
+         d="m -722.32682,-5.42476 -20.97105,13.3255 19.21933,40.07032 28.65977,-7.69498 z"
+         id="path173-5"
+         sodipodi:nodetypes="ccccc" /><path
+         style="fill:#d7d7d7;fill-opacity:1;stroke:none;stroke-width:0.268208px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1"
+         d="m -718.65331,-5.59236 -22.54784,13.27119 9.41185,3.51687 21.12592,-5.1094 -5.89088,-11.28052 z"
+         id="path175-8" /><path
+         style="fill:#f7f6e2;fill-opacity:1;stroke:none;stroke-width:0.260558px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1"
+         d="m -709.44048,0.32010002 1.7005,3.89005998 -30.73967,5.2516 -0.98106,-1.03736 z"
+         id="path176-2" /><path
+         style="fill:#aa0000;stroke:none;stroke-width:0.260969;stroke-linecap:butt;stroke-linejoin:miter;stroke-dasharray:none;stroke-opacity:1"
+         d="m -738.8413,8.89848 31.35569,-7.24349 16.64903,37.95956 -30.89321,7.70195 z"
+         id="path174-4" /><path
+         style="fill:#bf9d81;fill-opacity:1;stroke:#000000;stroke-width:2.6;stroke-linecap:butt;stroke-linejoin:round;stroke-dasharray:none;stroke-opacity:1"
+         d="m -669.70495,-1.9349761 c -6.8619,13.4745001 -9.6399,22.5493901 -39.6746,24.3337301 1.3131,1.83919 2.6823,3.42269 4.1035,4.77615 21.6953,20.66127 55.5174,-12.28344 87.1481,-7.55337 l -11.2412,-28.0366901 z"
+         id="lapa-film-5-5"
+         sodipodi:nodetypes="ccsccc" /></g><path
+       style="fill:#bf9d81;fill-opacity:1;stroke:#000000;stroke-width:2.6;stroke-linecap:butt;stroke-linejoin:miter;stroke-dasharray:none;stroke-opacity:1"
+       d="m -635.15855,-13.851146 c 149.61838,14.9060499 96.45008,180.617696 -34.5884,99.88058 -33.7638,-20.06815 -1.3508,-81.5109401 41.3214,-74.44481 z"
+       id="path15-0-1-0-4"
+       sodipodi:nodetypes="cccc" /><path
+       style="fill:#bf9d81;fill-opacity:1;stroke:#000000;stroke-width:2.6;stroke-linecap:butt;stroke-linejoin:miter;stroke-dasharray:none;stroke-opacity:1"
+       d="m -628.17885,-3.2574661 c -26.1546,4.78208 -49.1641,25.2889801 -82.1264,-3.96746 5.9647,-5.9164999 8.3328,-14.4837199 10.7122,-26.8464499 8.573,-50.618032 95.99198,-28.48506 71.4142,30.8139099 z"
+       id="path14-2-5-0-2"
+       sodipodi:nodetypes="cccc" /><g
+       id="g33-8"
+       transform="matrix(0.78737089,0,0,0.78737089,-1880.4977,-130.56137)"
+       style="stroke:#000000;stroke-width:2.6;stroke-dasharray:none;stroke-opacity:1"><path
+         style="fill:#a14b11;fill-opacity:1;stroke:#000000;stroke-width:2.6;stroke-linecap:butt;stroke-linejoin:miter;stroke-dasharray:none;stroke-opacity:1"
+         d="m 1696.3704,268.90101 -40.5952,10.87368 0.1037,2.17475 14.9125,3.83165 -1.0357,5.7993 -5.0744,3.00322 -7.5597,-2.07117 -2.589,3.10675 62.3424,16.67299 61.8248,-22.57583 c 0.3524,-5.83381 0.229,-11.66763 -2.6926,-17.50145 z"
+         id="path4-8-3"
+         sodipodi:nodetypes="cccccccccccc" /><path
+         style="fill:#f7f6e2;fill-opacity:1;stroke:#000000;stroke-width:2.6;stroke-linecap:butt;stroke-linejoin:miter;stroke-dasharray:none;stroke-opacity:1"
+         d="m 1656.6608,281.75963 c 3.0374,5.35141 1.5511,8.84012 0,12.30216 l 59.314,16.25644 c 2.1169,-4.42963 3.3337,-8.95926 -1.9039,-14.20606 z"
+         id="path3-7-48"
+         sodipodi:nodetypes="ccccc" /><path
+         style="fill:#b69338;fill-opacity:1;stroke:#000000;stroke-width:2.6;stroke-linecap:butt;stroke-linejoin:miter;stroke-dasharray:none;stroke-opacity:1"
+         d="m 1657.5315,258.27551 c -2.3654,4.88494 -3.8553,9.32217 0.6802,17.76887 l 60.2781,18.10894 63.3387,-19.2992 -0.085,-1.44533 -9.3521,-2.89062 5.1011,-8.33182 3.4009,-1.02022 v -2.46553 l -53.9867,-15.47337 z"
+         id="path2-3-4"
+         sodipodi:nodetypes="ccccccccccc" /><path
+         style="fill:#f7f6e2;fill-opacity:1;stroke:#000000;stroke-width:2.6;stroke-linecap:butt;stroke-linejoin:miter;stroke-dasharray:none;stroke-opacity:1"
+         d="m 1659.062,260.48598 c -2.475,4.3498 -1.6993,8.85714 0.34,13.43293 l 59.0029,17.68385 59.1727,-18.02394 c -0.7787,-2.70958 -2.4409,-4.37909 0.1701,-11.39247 l -60.3631,15.81346 z"
+         id="path1-4-99"
+         sodipodi:nodetypes="ccccccc" /><path
+         style="fill:#4e361e;fill-opacity:1;stroke:#000000;stroke-width:2.6;stroke-linecap:butt;stroke-linejoin:miter;stroke-dasharray:none;stroke-opacity:1"
+         d="m 1690.2515,235.2832 -37.948,10.1646 0.097,2.03293 13.94,3.58179 -0.9681,5.42112 -4.7435,2.80738 -7.0668,-1.93611 -2.4201,2.90416 58.277,15.58573 57.7931,-21.10364 c 0.3295,-5.45339 0.2141,-10.90678 -2.517,-16.36017 z"
+         id="path4-2"
+         sodipodi:nodetypes="cccccccccccc" /><path
+         style="fill:#546845;fill-opacity:1;stroke:#000000;stroke-width:2.6;stroke-linecap:butt;stroke-linejoin:miter;stroke-dasharray:none;stroke-opacity:1"
+         d="m 1660.6331,231.71433 c -1.9045,3.93307 -3.1041,7.50567 0.5476,14.30646 l 48.5325,14.58028 50.9967,-15.5386 -0.068,-1.1637 -7.5298,-2.32736 4.1072,-6.7083 2.7381,-0.82142 v -1.98511 l -43.467,-12.45826 z"
+         id="path2-5"
+         sodipodi:nodetypes="ccccccccccc" /><path
+         style="fill:#f7f6e2;fill-opacity:1;stroke:#000000;stroke-width:2.6;stroke-linecap:butt;stroke-linejoin:miter;stroke-dasharray:none;stroke-opacity:1"
+         d="m 1653.1314,247.3033 c 2.8393,5.00244 1.4499,8.26365 0,11.49993 l 55.4461,15.19634 c 1.9788,-4.14077 3.1163,-8.37502 -1.7798,-13.27967 z"
+         id="path3-5"
+         sodipodi:nodetypes="ccccc" /><path
+         style="fill:#f7f6e2;fill-opacity:1;stroke:#000000;stroke-width:2.6;stroke-linecap:butt;stroke-linejoin:miter;stroke-dasharray:none;stroke-opacity:1"
+         d="m 1661.8653,233.49407 c -1.9927,3.50221 -1.3682,7.13126 0.2738,10.81542 l 47.5057,14.23802 47.6425,-14.51184 c -0.627,-2.1816 -1.9653,-3.52579 0.1369,-9.17256 l -48.6009,12.73208 z"
+         id="path1-3"
+         sodipodi:nodetypes="ccccccc" /></g><ellipse
+       style="fill:#6b4423;fill-opacity:1;stroke:#000000;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:3.8;stroke-dasharray:none;stroke-opacity:1"
+       id="path18-9-8-7-1-2"
+       cx="-709.755"
+       cy="-6.8322024"
+       rx="4.4423866"
+       ry="4.3970556" /><ellipse
+       style="fill:#000000;fill-opacity:1;stroke:#000000;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:3.8;stroke-dasharray:none;stroke-opacity:1"
+       id="path18-42"
+       cx="-662.6322"
+       cy="-19.390036"
+       rx="6.4801798"
+       ry="6.4140549" /><path
+       style="fill:#bf9d81;fill-opacity:1;stroke:none;stroke-width:0.264583px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1"
+       d="m -659.09805,1.0175539 c -8.9881,13.8146401 -0.3415,17.1613201 8.0422,20.8535901 l 41.61358,-10.66058 -13.18538,-21.97575 -9.819,-1.68325 z"
+       id="path24-6-6-8-2"
+       sodipodi:nodetypes="cccccc" /><ellipse
+       style="fill:#bf9d81;fill-opacity:1;stroke:none;stroke-width:4.20466;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:3.8;stroke-dasharray:none;stroke-opacity:1"
+       id="powieka-ksiazka"
+       cx="-662.612"
+       cy="-19.151991"
+       rx="10.48"
+       ry="10.372671" /><circle
+       style="opacity:1;fill:none;fill-opacity:1;stroke:#000000;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:3.8;stroke-dasharray:none;stroke-opacity:1"
+       id="path199"
+       cx="-662.56525"
+       cy="-19.043793"
+       r="13.224855" /><path
+       style="fill:none;stroke:#000000;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:miter;stroke-dasharray:none;stroke-opacity:1"
+       d="m -699.48361,-29.550378 c 11.7838,-9.116006 16.00633,1.420088 23.19142,7.481109"
+       id="path200"
+       sodipodi:nodetypes="cc" /></g></svg>
