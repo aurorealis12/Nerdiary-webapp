@@ -264,8 +264,8 @@ until the sender, recipient or work is deleted.
 
 ## Not covered yet
 
-Suggestions based on your library, other media-specific details (for example page count), editing
-credits, average ratings. Replaced or deleted cover files stay on disk.
+Editing the credits of catalogue works (own works set theirs with `creators`), average ratings.
+Replaced or deleted cover files stay on disk.
 
 ## Tests
 
