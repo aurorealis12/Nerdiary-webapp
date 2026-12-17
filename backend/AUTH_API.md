@@ -10,6 +10,8 @@ Session cookies with CSRF protection. No token is stored in `localStorage`.
 | POST | `/api/auth/logout/` | | 204 |
 | GET | `/api/auth/me/` | | 200 user |
 | PATCH | `/api/auth/me/` | `avatar` (file), `country`, `remove_avatar` (true/false), all optional | 200 user |
+| POST | `/api/auth/password/change/` | `current_password`, `new_password` | 200 `{"detail": "..."}` |
+| POST | `/api/auth/username/change/` | `username`, `current_password` | 200 user |
 | POST | `/api/auth/password-reset/` | `email` | 200 `{"detail": "..."}`, always the same answer |
 | POST | `/api/auth/password-reset/confirm/` | `uid`, `token`, `password` | 200 `{"detail": "..."}` |
 
@@ -21,9 +23,24 @@ up to 2 MB. It gets a random file name, and the old file is deleted when it is r
 removed. The username and email cannot be changed here. Photos are public (other users see them
 on the profile), so `avatar` is also in `GET /api/users/`.
 
+## Changing the password and the username
+
+Both need a logged-in user and the current password (`current_password`), so a session left
+open on someone else's computer is not enough to take over the account.
+
+- `POST /api/auth/password/change/` checks `new_password` with Django's password validators and
+  refuses the current password again. This session stays logged in (`update_session_auth_hash`);
+  the user's other sessions end.
+- `POST /api/auth/username/change/` checks the name like registration (letters, digits and
+  `@.+-_`, up to 150 characters, unique without regard to letter case). Changing only the case
+  of one's own name is allowed. The answer is the updated user. All relations use the user's id,
+  so friends, recommendations and the library stay; only links with the old name
+  (`/api/users/{old name}/`) stop working, and the old name becomes free for others.
+  There is no waiting period between changes, only the throttle.
+
 Errors: 400 invalid data or credentials, 403 not logged in or bad CSRF token,
 429 too many attempts (login: 10 per minute, register: 20 per hour,
-password reset: 5 per hour).
+password reset: 5 per hour, password change and username change: 10 per hour each).
 
 All error messages are in Polish. Field errors are lists
 (`{"password": ["..."]}`); a wrong login or link comes as `detail` or `non_field_errors`.
@@ -72,7 +89,7 @@ On app start, call `/auth/me/` with `credentials: "include"` to check if the use
 
 ## Not covered yet
 
-Password change, account deletion and email verification.
+Account deletion, email change and email verification.
 The throttle uses Django's local memory cache, so it is only basic protection.
 Production also needs HTTPS and secure cookie settings.
 

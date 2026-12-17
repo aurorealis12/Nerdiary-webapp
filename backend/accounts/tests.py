@@ -289,3 +289,107 @@ class ProfileApiTests(APITestCase):
         self.client.force_authenticate(None)
         self.assertEqual(self.patch(country="X").status_code, 403)
 
+
+
+class PasswordChangeTests(APITestCase):
+    def setUp(self):
+        cache.clear()  # resets throttle counters between tests
+        self.user = User.objects.create_user("alice", "alice@example.com", PASSWORD)
+        self.client.login(username="alice", password=PASSWORD)
+        self.url = reverse("auth-password-change")
+
+    def change(self, current=PASSWORD, new="Nowe-Haslo-2026!"):
+        return self.client.post(self.url, {"current_password": current, "new_password": new}, format="json")
+
+    def test_guest_cannot_change(self):
+        self.client.logout()
+        self.assertEqual(self.change().status_code, 403)
+
+    def test_change_keeps_this_session_and_ends_others(self):
+        other_device = APIClient()
+        other_device.login(username="alice", password=PASSWORD)
+        response = self.change()
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("email", response.data)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("Nowe-Haslo-2026!"))
+        self.assertEqual(self.client.get(reverse("auth-me")).status_code, 200)
+        self.assertEqual(other_device.get(reverse("auth-me")).status_code, 403)
+
+    def test_wrong_current_password(self):
+        response = self.change(current="zle-haslo")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data["current_password"], ["Obecne hasło jest nieprawidłowe."])
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password(PASSWORD))
+
+    def test_weak_password_is_rejected(self):
+        response = self.change(new="123")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("new_password", response.data)
+
+    def test_same_password_is_rejected(self):
+        response = self.change(new=PASSWORD)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("new_password", response.data)
+
+    def test_change_is_throttled(self):
+        for _ in range(10):
+            self.change(current="zle-haslo")
+        self.assertEqual(self.change().status_code, 429)
+
+
+class UsernameChangeTests(APITestCase):
+    def setUp(self):
+        cache.clear()
+        self.user = User.objects.create_user("alice", "alice@example.com", PASSWORD)
+        User.objects.create_user("Bob", "bob@example.com", PASSWORD)
+        self.client.login(username="alice", password=PASSWORD)
+        self.url = reverse("auth-username-change")
+
+    def change(self, username, current=PASSWORD):
+        return self.client.post(self.url, {"username": username, "current_password": current}, format="json")
+
+    def test_guest_cannot_change(self):
+        self.client.logout()
+        self.assertEqual(self.change("alicja").status_code, 403)
+
+    def test_change(self):
+        response = self.change("alicja")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["username"], "alicja")
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.username, "alicja")
+        # Still logged in, and the profile is under the new name only.
+        self.assertEqual(self.client.get(reverse("auth-me")).data["username"], "alicja")
+        self.assertEqual(self.client.get(reverse("user-profile", args=["alicja"])).status_code, 200)
+        self.assertEqual(self.client.get(reverse("user-profile", args=["alice"])).status_code, 404)
+        # The new name logs in.
+        self.assertTrue(APIClient().login(username="alicja", password=PASSWORD))
+
+    def test_taken_name_ignores_case(self):
+        response = self.change("bob")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data["username"], ["Użytkownik o tej nazwie już istnieje."])
+
+    def test_own_name_in_other_case_is_allowed(self):
+        self.assertEqual(self.change("Alice").status_code, 200)
+
+    def test_same_name_is_rejected(self):
+        self.assertEqual(self.change("alice").status_code, 400)
+
+    def test_invalid_name_is_rejected(self):
+        self.assertEqual(self.change("ala ma kota").status_code, 400)
+        self.assertEqual(self.change("x" * 151).status_code, 400)
+
+    def test_wrong_current_password(self):
+        response = self.change("alicja", current="zle-haslo")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("current_password", response.data)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.username, "alice")
+
+    def test_change_is_throttled(self):
+        for _ in range(10):
+            self.change("alicja", current="zle-haslo")
+        self.assertEqual(self.change("alicja").status_code, 429)

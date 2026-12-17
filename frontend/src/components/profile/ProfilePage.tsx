@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Library, Settings, Star } from 'lucide-react'
+import { KeyRound, Library, Settings, Star } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { usersApi, type UserProfile } from '@/api/users'
 import type { LibraryEntry, LibraryStatus } from '@/api/library'
@@ -8,6 +8,7 @@ import { ApiError, describeApiError } from '@/utils/apiError'
 import { WorkCover } from '@/components/media/WorkCover'
 import { MEDIA_TYPE_LABELS } from '@/components/media/mediaTypes'
 import { EditProfileDialog } from './EditProfileDialog'
+import { AccountSettingsDialog } from './AccountSettingsDialog'
 import { MediaTypePie } from './MediaTypePie'
 import { UserLibrary } from './UserLibrary'
 import { UserAvatar } from './UserAvatar'
@@ -54,14 +55,17 @@ const Panel = ({ title, children }: { title: string; children: ReactNode }) => (
 interface ProfilePageProps {
   username: string
   onSelectMedia?: (id: number) => void
+  // Called after the user renamed themselves, so the page can be opened under the new name.
+  onUsernameChanged?: (username: string) => void
 }
 
-export const ProfilePage = ({ username, onSelectMedia }: ProfilePageProps) => {
+export const ProfilePage = ({ username, onSelectMedia, onUsernameChanged }: ProfilePageProps) => {
   const { user } = useAuth()
   const [profile, setProfile] = useState<UserProfile | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [editing, setEditing] = useState(false)
+  const [accountSettings, setAccountSettings] = useState(false)
   // Another user's whole library, shown in place of the activity column.
   const [showLibrary, setShowLibrary] = useState(false)
 
@@ -161,6 +165,17 @@ export const ProfilePage = ({ username, onSelectMedia }: ProfilePageProps) => {
               Edytuj profil
             </Button>
           )}
+          {isOwn && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setAccountSettings(true)}
+              className="mt-2 h-8 w-full gap-1.5 border-[#D5C5B2] bg-[#FAF6F0] text-xs font-semibold text-[#4A3525] hover:bg-[#E8DEC8]"
+            >
+              <KeyRound className="h-3.5 w-3.5" />
+              Ustawienia konta
+            </Button>
+          )}
         </section>
       </aside>
 
@@ -247,6 +262,15 @@ export const ProfilePage = ({ username, onSelectMedia }: ProfilePageProps) => {
         )}
       </div>
 
+      {accountSettings && (
+        <AccountSettingsDialog
+          onClose={() => setAccountSettings(false)}
+          onUsernameChanged={(newName) => {
+            setAccountSettings(false)
+            onUsernameChanged?.(newName)
+          }}
+        />
+      )}
       {editing && <EditProfileDialog onClose={() => setEditing(false)} onSaved={() => setReloadKey((key) => key + 1)} />}
     </div>
   )

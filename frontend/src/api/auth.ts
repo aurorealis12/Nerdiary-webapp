@@ -49,6 +49,18 @@ export const authApi = {
             body: JSON.stringify(data),
         }),
 
+    changePassword: (data: { current_password: string; new_password: string }) =>
+        apiClient<{ detail: string }>("/auth/password/change/", {
+            method: "POST",
+            body: JSON.stringify(data),
+        }),
+
+    changeUsername: (data: { username: string; current_password: string }) =>
+        apiClient<User>("/auth/username/change/", {
+            method: "POST",
+            body: JSON.stringify(data),
+        }),
+
     // FormData: avatar (file), country, remove_avatar ("true"). Do not set Content-Type.
     updateProfile: (data: FormData) =>
         apiClient<User>("/auth/me/", {
