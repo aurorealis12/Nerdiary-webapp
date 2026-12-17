@@ -51,7 +51,8 @@ const toYear = (text: string): number | null => {
 }
 
 interface BrowsePageProps {
-  initialMediaType?: MediaType | null
+  initialMediaTypes?: MediaType[]
+  onMediaTypesChange?: (mediaTypes: MediaType[]) => void
   onSelectMedia: (id: number) => void
 }
 
@@ -63,11 +64,11 @@ const BOOK_LENGTHS: Record<BookLength, { label: string; min: number | null; max:
   long: { label: 'Długie (ponad 400)', min: 400, max: null },
 }
 
-export const BrowsePage = ({ initialMediaType = null, onSelectMedia }: BrowsePageProps) => {
+export const BrowsePage = ({ initialMediaTypes = [], onSelectMedia, onMediaTypesChange }: BrowsePageProps) => {
   const { user } = useAuth()
 
   const [query, setQuery] = useState('')
-  const [mediaTypes, setMediaTypes] = useState<MediaType[]>(initialMediaType ? [initialMediaType] : [])
+  const [mediaTypes, setMediaTypes] = useState<MediaType[]>(initialMediaTypes)
   const [genreKeys, setGenreKeys] = useState<string[]>([])
   const [yearFrom, setYearFrom] = useState('')
   const [yearTo, setYearTo] = useState('')
@@ -196,9 +197,14 @@ export const BrowsePage = ({ initialMediaType = null, onSelectMedia }: BrowsePag
     creator.trim() !== '' ||
     tagId !== null
 
+  const changeMediaTypes = (next: MediaType[]) => {
+    setMediaTypes(next)
+    onMediaTypesChange?.(next)
+  }
+
   const resetFilters = () => {
     setQuery('')
-    setMediaTypes([])
+    changeMediaTypes([])
     setGenreKeys([])
     setYearFrom('')
     setYearTo('')
@@ -227,7 +233,7 @@ export const BrowsePage = ({ initialMediaType = null, onSelectMedia }: BrowsePag
               key={value}
               type="button"
               aria-pressed={mediaTypes.includes(value)}
-              onClick={() => setMediaTypes((current) => toggle(current, value))}
+              onClick={() => changeMediaTypes(toggle(mediaTypes, value))}
               className={chipClass(mediaTypes.includes(value))}
             >
               {MEDIA_TYPE_LABELS[value]}

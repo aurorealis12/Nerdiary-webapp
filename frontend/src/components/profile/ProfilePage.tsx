@@ -57,17 +57,24 @@ interface ProfilePageProps {
   onSelectMedia?: (id: number) => void
   // Called after the user renamed themselves, so the page can be opened under the new name.
   onUsernameChanged?: (username: string) => void
+  // Another user's whole library, shown in place of the activity column.
+  showLibrary?: boolean
+  onShowLibrary?: (show: boolean) => void
 }
 
-export const ProfilePage = ({ username, onSelectMedia, onUsernameChanged }: ProfilePageProps) => {
+export const ProfilePage = ({
+  username,
+  onSelectMedia,
+  onUsernameChanged,
+  showLibrary = false,
+  onShowLibrary,
+}: ProfilePageProps) => {
   const { user } = useAuth()
   const [profile, setProfile] = useState<UserProfile | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [editing, setEditing] = useState(false)
   const [accountSettings, setAccountSettings] = useState(false)
-  // Another user's whole library, shown in place of the activity column.
-  const [showLibrary, setShowLibrary] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -146,7 +153,7 @@ export const ProfilePage = ({ username, onSelectMedia, onUsernameChanged }: Prof
             <Button
               variant="outline"
               size="sm"
-              onClick={() => setShowLibrary(true)}
+              onClick={() => onShowLibrary?.(true)}
               className="mt-2 h-8 w-full gap-1.5 border-[#D5C5B2] bg-[#FAF6F0] text-xs font-semibold text-[#4A3525] hover:bg-[#E8DEC8]"
             >
               <Library className="h-3.5 w-3.5" />
@@ -182,7 +189,7 @@ export const ProfilePage = ({ username, onSelectMedia, onUsernameChanged }: Prof
       {/* PRAWA KOLUMNA: AKTYWNOŚĆ, RECENZJE, STATYSTYKI (albo cała biblioteka) */}
       <div className="flex flex-col gap-6 lg:col-span-8">
         {showLibrary && !isOwn ? (
-          <UserLibrary username={profile.username} onBack={() => setShowLibrary(false)} onSelectMedia={onSelectMedia} />
+          <UserLibrary username={profile.username} onBack={() => onShowLibrary?.(false)} onSelectMedia={onSelectMedia} />
         ) : (
           <>
             <Panel title="Ostatnia aktywność">
