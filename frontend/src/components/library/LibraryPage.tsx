@@ -328,6 +328,7 @@ export const LibraryPage = ({ onSelectMedia, initialStatus = null }: LibraryPage
                 variant="ghost"
                 size="icon"
                 title="Widok rozszerzony"
+                aria-label="Widok rozszerzony"
                 aria-pressed={view === 'expanded'}
                 onClick={() => changeView('expanded')}
                 className={`rounded-none ${view === 'expanded' ? 'bg-[#6B4423] text-[#FAF6F0] hover:bg-[#54341A] hover:text-[#FAF6F0]' : 'bg-[#FAF6F0]'}`}
@@ -338,6 +339,7 @@ export const LibraryPage = ({ onSelectMedia, initialStatus = null }: LibraryPage
                 variant="ghost"
                 size="icon"
                 title="Widok kompaktowy"
+                aria-label="Widok kompaktowy"
                 aria-pressed={view === 'compact'}
                 onClick={() => changeView('compact')}
                 className={`rounded-none ${view === 'compact' ? 'bg-[#6B4423] text-[#FAF6F0] hover:bg-[#54341A] hover:text-[#FAF6F0]' : 'bg-[#FAF6F0]'}`}

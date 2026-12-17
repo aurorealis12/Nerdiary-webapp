@@ -87,6 +87,7 @@ export const EntryCard = ({ entry, view, onOpen, onEdit, onSend }: EntryCardProp
           size="icon-sm"
           onClick={() => onEdit(entry)}
           title="Edytuj wpis"
+          aria-label="Edytuj wpis"
           className="text-[#6B4423] hover:bg-[#E8DEC8]"
         >
           <Pencil />

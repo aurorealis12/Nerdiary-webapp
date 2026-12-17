@@ -186,6 +186,8 @@ export const ListsPanel = ({
                       variant="ghost"
                       size="icon-xs"
                       onClick={() => void toggleVisibility(list)}
+                      aria-pressed={!list.is_public}
+                      aria-label={`Ukryj listę ${list.name} przed innymi`}
                       title={
                         list.is_public
                           ? 'Widoczna dla innych. Kliknij, aby ukryć'
@@ -200,6 +202,7 @@ export const ListsPanel = ({
                       size="icon-xs"
                       onClick={() => setConfirmDeleteId(list.id)}
                       title="Usuń listę (wpisy zostaną w bibliotece)"
+                      aria-label="Usuń listę (wpisy zostaną w bibliotece)"
                       className="text-[#6B4423] hover:bg-[#E8DEC8]"
                     >
                       <Trash2 />
@@ -221,7 +224,7 @@ export const ListsPanel = ({
           aria-label="Nazwa nowej listy"
           className="h-8 border-[#D5C5B2] bg-[#FAF6F0] text-sm"
         />
-        <Button type="submit" size="icon" disabled={isBusy || !name.trim()} title="Dodaj listę">
+        <Button type="submit" size="icon" disabled={isBusy || !name.trim()} title="Dodaj listę" aria-label="Dodaj listę">
           <Plus />
         </Button>
       </form>
