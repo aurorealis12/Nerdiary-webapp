@@ -24,7 +24,7 @@ const CREATOR_LABELS: Record<MediaType, string> = {
   game: 'Deweloper / studio',
 }
 
-interface WorkFormDialogProps {
+export interface WorkFormDialogProps {
   // Set when editing your own work; empty for a new one.
   work?: Work
   initialTitle?: string

@@ -5,7 +5,7 @@ import { worksApi, workCreators, releaseYear, type Work } from '@/api/works'
 import { useAuth } from '@/contexts/AuthContext'
 import { WorkCover } from '@/components/media/WorkCover'
 import { MEDIA_TYPE_LABELS } from '@/components/media/mediaTypes'
-import { WorkFormDialog } from '@/components/works/WorkFormDialog'
+import { LazyWorkFormDialog as WorkFormDialog } from '@/components/works/LazyWorkFormDialog'
 import {
   EXTERNAL_SOURCE_NAMES,
   MIN_EXTERNAL_QUERY,
