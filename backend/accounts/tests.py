@@ -249,6 +249,13 @@ class ProfileApiTests(APITestCase):
     def test_jpeg_is_accepted(self):
         self.assertEqual(self.patch(avatar=self.image("me.jpg", "JPEG")).status_code, 200)
 
+    def test_extension_comes_from_the_image_format(self):
+        # Django accepts only image extensions, but they need not match what is inside.
+        self.assertEqual(self.patch(avatar=self.image("me.png", "JPEG")).status_code, 200)
+        self.assertTrue(self.avatar_name().endswith(".jpg"), self.avatar_name())
+        self.assertEqual(self.patch(avatar=self.image("me.webp", "PNG")).status_code, 200)
+        self.assertTrue(self.avatar_name().endswith(".png"), self.avatar_name())
+
     def test_bad_files_are_rejected(self):
         gif = self.patch(avatar=self.image("me.gif", "GIF"))
         fake = self.patch(avatar=SimpleUploadedFile("me.png", b"not an image", "image/png"))

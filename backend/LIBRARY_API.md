@@ -90,7 +90,8 @@ library entries belong to the whole release. A work detail has a read-only `musi
 ## Adding things
 
 A work needs `title` and `media_type`. To upload a cover (max 5 MB), send `FormData` and
-do not set the `Content-Type` header yourself. Repeat the `genres` key for several genres.
+do not set the `Content-Type` header yourself. Like an avatar, the cover gets a random file name with
+the extension of its real format; the old file is deleted when the cover is replaced or the work deleted. Repeat the `genres` key for several genres.
 
 A library entry needs `work` (id). Its work cannot be changed later. Another user's own
 work cannot be added, and a work can be in your library only once.
