@@ -1,6 +1,7 @@
 import io
 import shutil
 import tempfile
+from unittest import mock
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
@@ -184,6 +185,18 @@ class OwnWorkCreatorsTests(BaseTests):
             self.assertEqual(self.add(title="Three").status_code, 400)
         finally:
             serializers.MAX_OWN_WORKS = original
+
+    def test_own_work_limit_is_checked_again_when_saving(self):
+        # Another request saved a work after this one passed validation.
+        from .. import serializers
+
+        Work.objects.create(title="Saved meanwhile", media_type="book", created_by=self.alice)
+        with mock.patch.object(serializers, "MAX_OWN_WORKS", 1), \
+                mock.patch.object(serializers.WorkSerializer, "validate", lambda self, attrs: attrs):
+            response = self.add(title="One too many")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data["non_field_errors"], ["Możesz dodać maksymalnie 1 własnych dzieł."])
+        self.assertEqual(Work.objects.filter(created_by=self.alice).count(), 1)
 
 
 class CoverUploadTests(BaseTests):

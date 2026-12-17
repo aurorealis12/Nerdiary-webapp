@@ -135,6 +135,25 @@ class FriendshipApiTests(BaseTests):
             self.assertEqual(self.invite("carol").status_code, 400)  # carol is full
         self.assertEqual(Friendship.objects.filter(status="pending").count(), 1)
 
+    def test_sending_and_accepting_lock_both_users(self):
+        # Locked before the counts are checked, so requests sent at the same time cannot go past
+        # the friend and pending request limits (limits.py).
+        self.login()
+        with mock.patch("library.views.social.lock_users") as lock:
+            self.assertEqual(self.invite().status_code, 201)
+        lock.assert_called_once_with(self.alice, self.bob)
+        self.login(self.bob)
+        with mock.patch("library.views.social.lock_users") as lock:
+            self.assertEqual(self.client.post(self.url("alice", "accept")).status_code, 200)
+        lock.assert_called_once_with(self.bob, self.alice)
+
+    def test_declining_needs_no_lock(self):
+        Friendship.objects.create(requester=self.bob, addressee=self.alice)
+        self.login()
+        with mock.patch("library.views.social.lock_users") as lock:
+            self.assertEqual(self.client.post(self.url("bob", "decline")).status_code, 200)
+        lock.assert_not_called()
+
     def test_request_lists_by_direction(self):
         Friendship.objects.create(requester=self.alice, addressee=self.bob)
         Friendship.objects.create(requester=self.carol, addressee=self.alice)

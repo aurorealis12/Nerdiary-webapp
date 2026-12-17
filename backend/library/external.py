@@ -9,12 +9,12 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 
 from django.conf import settings
-from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from .limits import lock_users
 from .models import BookDetails, Credit, Genre, MusicDetails, Person, Work
 from .providers import ExternalWork, NotFound, ProviderDisabled, ProviderError, get_provider
 from .providers.base import NO_FILTERS, PopularFilters
@@ -355,8 +355,8 @@ def import_work(source: str, external_id: str, media_type: str = "", user=None) 
     try:
         with transaction.atomic():
             if user is not None:
-                # Locking the user's row makes requests sent at the same time count one by one.
-                get_user_model().objects.select_for_update().filter(pk=user.pk).first()
+                # Requests sent at the same time count one by one (see limits.py).
+                lock_users(user)
                 if imports_left(user) == 0:
                     raise ImportLimitReached(settings.EXTERNAL_IMPORT_DAILY_LIMIT)
             return _create(data, media_type, user), True
