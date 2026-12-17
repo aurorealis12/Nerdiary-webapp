@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { AuthProvider, useAuth } from '@/contexts/AuthContext'
 import { Header } from '@/components/layout/Header'
 import { Footer } from '@/components/layout/Footer'
@@ -15,198 +15,149 @@ import { InboxPage } from '@/components/social/InboxPage'
 import { FriendsPage } from '@/components/social/FriendsPage'
 import { CommunityPage } from '@/components/social/CommunityPage'
 import { DataSourcesPage } from '@/components/layout/DataSourcesPage'
-import type { MediaType } from '@/api/works'
-import type { LibraryStatus } from '@/api/library'
+import { NotFoundPage } from '@/components/layout/NotFoundPage'
 import { MouseLoader } from '@/components/layout/MouseLoader'
+import { goBack, navigate, paths, useRoute, type Route } from '@/router'
 
-// The reset link from the email opens /reset-hasla?uid=...&token=...
-const getResetParams = () => {
-  if (window.location.pathname !== '/reset-hasla') return null
-  const params = new URLSearchParams(window.location.search)
-  return { uid: params.get('uid') ?? '', token: params.get('token') ?? '' }
-}
+// Profiles, the library and the social pages are for logged-in users only.
+const MEMBERS_ONLY: Route['name'][] = ['library', 'profile', 'inbox', 'friends', 'community', 'universe']
 
 const AppContent = () => {
   const { user, isLoading } = useAuth()
-  const [selectedMediaId, setSelectedMediaId] = useState<number | null>(null)
-  const [profileUsername, setProfileUsername] = useState<string | null>(null)
-  const [libraryOpen, setLibraryOpen] = useState(false)
-  // The status section the library opens on; null is the whole library.
-  const [libraryStatus, setLibraryStatus] = useState<LibraryStatus | null>(null)
-  const [franchiseId, setFranchiseId] = useState<number | null>(null)
-  // A universe put together from the internet by its name ("Wiedźmin").
-  const [universeQuery, setUniverseQuery] = useState<string | null>(null)
-  // The browse page; `visit` remounts it, so a link in the header starts with fresh filters.
-  const [browse, setBrowse] = useState<{ mediaType: MediaType | null; visit: number } | null>(null)
-  // Counts visits apart from `browse`, which closePages() empties before a new visit is set.
-  const browseVisits = useRef(0)
-  const [inboxOpen, setInboxOpen] = useState(false)
-  const [friendsOpen, setFriendsOpen] = useState(false)
-  const [communityOpen, setCommunityOpen] = useState(false)
-  // "Źródła danych" (attributions), open to guests too.
-  const [sourcesOpen, setSourcesOpen] = useState(false)
-  const [resetParams, setResetParams] = useState(getResetParams)
+  const { route, visit } = useRoute()
 
-  // Profiles and the social pages are for logged-in users only.
-  const shownProfile = user ? profileUsername : null
-  const shownLibrary = user ? libraryOpen : false
-  const shownInbox = user ? inboxOpen : false
-  const shownFriends = user ? friendsOpen : false
-  const shownCommunity = user ? communityOpen : false
+  // A guest on a members-only address goes to the home page.
+  const blocked = !isLoading && !user && MEMBERS_ONLY.includes(route.name)
+  // Your own library on your profile is just your library.
+  const ownProfileLibrary = route.name === 'profile' && route.library && user?.username === route.username
+  useEffect(() => {
+    if (blocked) navigate(paths.home(), { replace: true })
+    else if (ownProfileLibrary) navigate(paths.library(), { replace: true })
+  }, [blocked, ownProfileLibrary])
 
-  // Closes every page, so the next one can be opened on its own.
-  const closePages = () => {
-    setSelectedMediaId(null)
-    setProfileUsername(null)
-    setLibraryOpen(false)
-    setFranchiseId(null)
-    setUniverseQuery(null)
-    setBrowse(null)
-    setInboxOpen(false)
-    setFriendsOpen(false)
-    setCommunityOpen(false)
-    setSourcesOpen(false)
-  }
-
-  // When someone logs out (or the session ends), the pages they had open must not come back for
+  // When someone logs out (or the session ends), the page they had open must not come back for
   // the next account: a profile would show the previous user. A guest who logs in keeps the page.
-  const [accountId, setAccountId] = useState<number | null>(null)
   const currentId = user?.id ?? null
-  if (currentId !== accountId) {
-    setAccountId(currentId)
-    if (accountId !== null) closePages()
-  }
+  const previousId = useRef(currentId)
+  useEffect(() => {
+    if (previousId.current !== null && previousId.current !== currentId) navigate(paths.home(), { replace: true })
+    previousId.current = currentId
+  }, [currentId])
 
-  const openLibrary = (status: LibraryStatus | null = null) => {
-    closePages()
-    setLibraryStatus(status)
-    setLibraryOpen(true)
-  }
+  const openWork = (id: number) => navigate(paths.work(id))
+  const openProfile = (username: string) => navigate(paths.profile(username))
+  const openLibrary = (status: Parameters<typeof paths.library>[0] = null) => navigate(paths.library(status))
+  const openFranchise = (id: number) => navigate(paths.franchise(id))
+  const openUniverse = (name: string) => navigate(paths.universe(name))
+  const goHome = () => navigate(paths.home())
 
-  const openProfile = (username: string) => {
-    closePages()
-    setProfileUsername(username)
-  }
+  const renderPage = () => {
+    if (route.name === 'reset') {
+      return (
+        <ResetPasswordPage
+          uid={route.uid}
+          token={route.token}
+          onDone={() => navigate(paths.home(), { replace: true })}
+        />
+      )
+    }
+    if (isLoading || blocked) {
+      return (
+        <div className="flex min-h-[50vh] items-center justify-center text-sm text-[#7D6149]">
+          <MouseLoader label="Ładowanie sesji..." size={56} />
+        </div>
+      )
+    }
 
-  const finishReset = () => {
-    window.history.replaceState(null, '', '/')
-    setResetParams(null)
+    switch (route.name) {
+      case 'home':
+        return user ? (
+          <UserHome onSelectMedia={openWork} onOpenProfile={openProfile} onOpenLibrary={openLibrary} />
+        ) : (
+          <GuestHome onSelectMedia={openWork} />
+        )
+      case 'sources':
+        return <DataSourcesPage onBack={() => goBack()} />
+      case 'work':
+        return (
+          <MediaPage
+            mediaId={route.id}
+            onOpenProfile={openProfile}
+            onBack={() => goBack()}
+            onHome={goHome}
+            onSelectMedia={openWork}
+            onOpenFranchise={openFranchise}
+            onOpenUniverse={openUniverse}
+          />
+        )
+      case 'universe':
+        return <ExternalUniversePage query={route.query} onBack={() => goBack()} onSelectMedia={openWork} />
+      case 'franchise':
+        return <FranchisePage franchiseId={route.id} onBack={() => goBack()} onSelectMedia={openWork} />
+      case 'browse':
+        return (
+          <BrowsePage
+            key={visit}
+            initialMediaTypes={route.mediaTypes}
+            onSelectMedia={openWork}
+            onMediaTypesChange={(mediaTypes) => navigate(paths.browse(mediaTypes), { replace: true })}
+          />
+        )
+      case 'library':
+        return (
+          <LibraryPage
+            key={visit}
+            initialStatus={route.status}
+            onSelectMedia={openWork}
+            onStatusChange={(status) => navigate(paths.library(status), { replace: true })}
+          />
+        )
+      case 'inbox':
+        return <InboxPage onSelectMedia={openWork} onOpenProfile={openProfile} />
+      case 'friends':
+        return <FriendsPage onOpenProfile={openProfile} />
+      case 'community':
+        return <CommunityPage onOpenProfile={openProfile} />
+      case 'profile': {
+        const { username } = route
+        return (
+          <ProfilePage
+            key={username}
+            username={username}
+            onSelectMedia={openWork}
+            onUsernameChanged={(name) => navigate(paths.profile(name), { replace: true })}
+            showLibrary={route.library}
+            onShowLibrary={(show) =>
+              show ? navigate(paths.profileLibrary(username)) : goBack(paths.profile(username))
+            }
+          />
+        )
+      }
+      case 'notFound':
+        return <NotFoundPage onHomeClick={goHome} />
+    }
   }
 
   return (
     <div className="flex min-h-screen flex-col overflow-hidden bg-[#FAF6F0] text-[#3B2A1E]">
       <Header
-        onHomeClick={closePages}
+        onHomeClick={goHome}
         onProfileClick={() => user && openProfile(user.username)}
         onLibraryClick={() => openLibrary()}
-        onInboxClick={() => {
-          closePages()
-          setInboxOpen(true)
-        }}
-        onFriendsClick={() => {
-          closePages()
-          setFriendsOpen(true)
-        }}
-        onCommunityClick={() => {
-          closePages()
-          setCommunityOpen(true)
-        }}
-        onBrowseClick={(mediaType) => {
-          closePages()
-          browseVisits.current += 1
-          setBrowse({ mediaType, visit: browseVisits.current })
-        }}
-        onSelectMedia={(id) => setSelectedMediaId(id)}
-        onSelectFranchise={(id) => {
-          setSelectedMediaId(null)
-          setFranchiseId(id)
-        }}
-        onOpenUniverse={(name) => {
-          closePages()
-          setUniverseQuery(name)
-        }}
+        onInboxClick={() => navigate(paths.inbox())}
+        onFriendsClick={() => navigate(paths.friends())}
+        onCommunityClick={() => navigate(paths.community())}
+        onBrowseClick={(mediaType) => navigate(paths.browse(mediaType ? [mediaType] : []))}
+        onSelectMedia={openWork}
+        onSelectFranchise={openFranchise}
+        onOpenUniverse={openUniverse}
       />
 
       <main className="flex-1 overflow-y-auto pt-6">
-        <div className="mx-auto w-[92%] pb-6 lg:w-[75%]">
-          {resetParams ? (
-            <ResetPasswordPage uid={resetParams.uid} token={resetParams.token} onDone={finishReset} />
-          ) : isLoading ? (
-            <div className="flex min-h-[50vh] items-center justify-center text-sm text-[#7D6149]">
-              <MouseLoader label="Ładowanie sesji..." size={56} />
-            </div>
-          ) : sourcesOpen ? (
-            <DataSourcesPage onBack={() => setSourcesOpen(false)} />
-          ) : selectedMediaId !== null ? (
-            <MediaPage
-              mediaId={selectedMediaId}
-              onOpenProfile={openProfile}
-              onBack={() => setSelectedMediaId(null)}
-              onSelectMedia={(id) => setSelectedMediaId(id)}
-              onOpenFranchise={(id) => {
-                setSelectedMediaId(null)
-                setFranchiseId(id)
-              }}
-              onOpenUniverse={(name) => {
-                setSelectedMediaId(null)
-                setUniverseQuery(name)
-              }}
-            />
-          ) : universeQuery !== null && user ? (
-            <ExternalUniversePage
-              query={universeQuery}
-              onBack={() => setUniverseQuery(null)}
-              onSelectMedia={(id) => setSelectedMediaId(id)}
-            />
-          ) : franchiseId !== null ? (
-            <FranchisePage
-              franchiseId={franchiseId}
-              onBack={() => setFranchiseId(null)}
-              onSelectMedia={(id) => setSelectedMediaId(id)}
-            />
-          ) : browse ? (
-            <BrowsePage
-              key={browse.visit}
-              initialMediaType={browse.mediaType}
-              onSelectMedia={(id) => setSelectedMediaId(id)}
-            />
-          ) : shownLibrary ? (
-            <LibraryPage
-              key={libraryStatus ?? 'all'}
-              initialStatus={libraryStatus}
-              onSelectMedia={(id) => setSelectedMediaId(id)}
-            />
-          ) : shownInbox ? (
-            <InboxPage onSelectMedia={(id) => setSelectedMediaId(id)} onOpenProfile={openProfile} />
-          ) : shownFriends ? (
-            <FriendsPage onOpenProfile={openProfile} />
-          ) : shownCommunity ? (
-            <CommunityPage onOpenProfile={openProfile} />
-          ) : shownProfile ? (
-            <ProfilePage
-              key={shownProfile}
-              username={shownProfile}
-              onSelectMedia={(id) => setSelectedMediaId(id)}
-              onUsernameChanged={setProfileUsername}
-            />
-          ) : user ? (
-            <UserHome
-              onSelectMedia={(id) => setSelectedMediaId(id)}
-              onOpenProfile={openProfile}
-              onOpenLibrary={openLibrary}
-            />
-          ) : (
-            <GuestHome onSelectMedia={(id) => setSelectedMediaId(id)} />
-          )}
-        </div>
+        <div className="mx-auto w-[92%] pb-6 lg:w-[75%]">{renderPage()}</div>
       </main>
 
-      <Footer
-        onSourcesClick={() => {
-          closePages()
-          setSourcesOpen(true)
-        }}
-      />
+      <Footer onSourcesClick={() => navigate(paths.sources())} />
     </div>
   )
 }

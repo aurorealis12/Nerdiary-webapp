@@ -61,9 +61,11 @@ interface LibraryPageProps {
   onSelectMedia: (id: number) => void
   // Opens the page on one of the status sections (the links on the home page).
   initialStatus?: LibraryStatus | null
+  // Called when another section is picked: its status, or null for the whole library and the lists.
+  onStatusChange?: (status: LibraryStatus | null) => void
 }
 
-export const LibraryPage = ({ onSelectMedia, initialStatus = null }: LibraryPageProps) => {
+export const LibraryPage = ({ onSelectMedia, initialStatus = null, onStatusChange }: LibraryPageProps) => {
   const { lists, setLists, tags, setTags, error: metaError } = useLibraryMeta()
   const [entries, setEntries] = useState<LibraryEntry[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -163,6 +165,11 @@ export const LibraryPage = ({ onSelectMedia, initialStatus = null }: LibraryPage
 
   const hasFilters = mediaTypes.length > 0 || ownership !== '' || tagId !== null || query.trim() !== ''
 
+  const changeSection = (next: Section) => {
+    setSection(next)
+    onStatusChange?.(next.kind === 'status' ? next.status : null)
+  }
+
   const resetFilters = () => {
     setMediaTypes([])
     setOwnership('')
@@ -232,10 +239,10 @@ export const LibraryPage = ({ onSelectMedia, initialStatus = null }: LibraryPage
             entries={entries}
             lists={lists}
             selected={section}
-            onSelect={setSection}
+            onSelect={changeSection}
             onListsChange={setLists}
             onListRemoved={(id) => {
-              if (section.kind === 'list' && section.id === id) setSection({ kind: 'all' })
+              if (section.kind === 'list' && section.id === id) changeSection({ kind: 'all' })
               void loadEntries()
             }}
           />

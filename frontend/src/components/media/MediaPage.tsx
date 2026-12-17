@@ -58,6 +58,8 @@ const CREATOR_ROLES: [string, string][] = [
 interface MediaPageProps {
   mediaId: number
   onBack: () => void
+  // The button on the error screen; without it that button goes back like onBack.
+  onHome?: () => void
   onSelectMedia?: (id: number) => void
   onOpenFranchise?: (id: number) => void
   onOpenProfile?: (username: string) => void
@@ -67,6 +69,7 @@ interface MediaPageProps {
 export const MediaPage = ({
   mediaId,
   onBack,
+  onHome,
   onSelectMedia,
   onOpenFranchise,
   onOpenProfile,
@@ -193,7 +196,7 @@ export const MediaPage = ({
         <p className="text-base font-semibold text-[#3B2A1E]">
           {error || 'Nie udało się załadować dzieła.'}
         </p>
-        <Button onClick={onBack} className="bg-[#6B4423] text-[#FAF6F0] hover:bg-[#54341A]">
+        <Button onClick={onHome ?? onBack} className="bg-[#6B4423] text-[#FAF6F0] hover:bg-[#54341A]">
           Wróć na stronę główną
         </Button>
       </div>
