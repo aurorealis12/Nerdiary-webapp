@@ -104,13 +104,13 @@ export const MediaPage = ({
       .then(async (workData) => {
         setWork(workData)
 
-        // Pobieramy podobne dzieła tego samego typu
+        // Similar works of the same type
         const related = await worksApi
           .getAll({ media_type: workData.media_type })
           .catch(() => [] as Work[])
         setSimilarWorks(related.filter((item) => item.id !== mediaId).slice(0, 8))
 
-        // Jeśli użytkownik jest zalogowany, sprawdzamy czy ma to dzieło w bibliotece
+        // For a logged-in user: is this work in their library?
         if (user) {
           const existing = await libraryApi.findByWork(mediaId).catch(() => null)
           setLibraryEntry(existing)
@@ -268,10 +268,10 @@ export const MediaPage = ({
         />
       )}
 
-      {/* GÓRNA SEKCJA: OKŁADKA + DANE DZIEŁA + PANEL AKCJI */}
+      {/* Top: cover, work details and actions */}
       <section className="rounded-xl border border-[#D5C5B2] bg-[#F3ECE1] p-6 shadow-xs">
         <div className="grid grid-cols-1 gap-6 md:grid-cols-12">
-          {/* LEWA: PLAKAT / OKŁADKA */}
+          {/* Left: poster or cover */}
           <div className="md:col-span-4 lg:col-span-3">
             <div className="group relative flex aspect-2/3 w-full flex-col justify-between overflow-hidden rounded-xl border border-[#CBB9A3] p-4 text-[#FAF6F0] shadow-sm">
               <WorkCover
@@ -296,7 +296,7 @@ export const MediaPage = ({
             </div>
           </div>
 
-          {/* ŚRODEK: TYTUŁ, ROK, METADANE */}
+          {/* Middle: title, year, details */}
           <div className="flex flex-col justify-between md:col-span-5 lg:col-span-6">
             <div>
               <div className="flex flex-wrap items-center gap-3">
@@ -354,7 +354,7 @@ export const MediaPage = ({
             <Mascot mediaType={work.media_type} className="mt-4 hidden w-32 self-end md:block" />
           </div>
 
-          {/* PRAWA: GWIAZDKI (1–5), TAGI I PRZYCISKI AKCJI */}
+          {/* Right: stars (1-5), tags and action buttons */}
           <div className="flex flex-col items-stretch justify-between rounded-xl border border-[#D5C5B2] bg-[#FAF6F0] p-4 md:col-span-3">
             <div>
               <p className="text-center text-xs font-semibold tracking-wide text-[#7D6149] uppercase">
@@ -562,7 +562,7 @@ export const MediaPage = ({
         </Card>
       )}
 
-      {/* ŚRODKOWA SEKCJA: OPIS DZIEŁA + OPINIE */}
+      {/* Middle: description and reviews */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <Card className="border-[#D5C5B2] bg-[#F3ECE1] text-[#3B2A1E] shadow-xs lg:col-span-5">
           <CardHeader>

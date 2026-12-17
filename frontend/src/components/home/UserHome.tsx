@@ -43,7 +43,7 @@ export const UserHome = ({ onSelectMedia, onOpenProfile, onOpenLibrary }: UserHo
     .sort((a, b) => b.id - a.id)
     .slice(0, 4)
 
-  // Dynamiczne liczniki list statusów z API
+  // Status counters from the API
   const libraryLists: { id: LibraryStatus; name: string; count: number }[] = [
     {
       id: 'in_progress',
@@ -69,9 +69,9 @@ export const UserHome = ({ onSelectMedia, onOpenProfile, onOpenLibrary }: UserHo
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-      {/* LEWA KOLUMNA: OSTATNIA AKTYWNOŚĆ + REKOMENDACJE */}
+      {/* Left column: recent activity and suggestions */}
       <div className="flex flex-col gap-6 lg:col-span-8">
-        {/* OSTATNIA AKTYWNOŚĆ */}
+        {/* Recent activity */}
         <section className="rounded-xl border border-[#D5C5B2] bg-[#F3ECE1] p-5 shadow-xs">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <h1 className="text-xl font-bold text-[#3B2A1E]">Ostatnia aktywność</h1>
@@ -113,7 +113,7 @@ export const UserHome = ({ onSelectMedia, onOpenProfile, onOpenLibrary }: UserHo
                     onClick={() => onSelectMedia?.(work.id)}
                     className="group flex cursor-pointer gap-3.5 rounded-lg border border-[#D5C5B2] bg-[#FAF6F0] p-3 transition-all hover:border-[#8C5A3C] hover:shadow-xs"
                   >
-                    {/* Miniatura okładki po lewej */}
+                    {/* Cover thumbnail on the left */}
                     <div className="relative flex aspect-2/3 w-22 shrink-0 flex-col justify-between overflow-hidden rounded-md border border-[#CBB9A3] p-1.5 text-[#FAF6F0]">
                       <WorkCover
                         cover={work.cover}
@@ -129,7 +129,7 @@ export const UserHome = ({ onSelectMedia, onOpenProfile, onOpenLibrary }: UserHo
                       </span>
                     </div>
 
-                    {/* Szczegóły po prawej */}
+                    {/* Details on the right */}
                     <div className="flex min-w-0 flex-1 flex-col justify-between">
                       <div>
                         <h2 className="truncate text-base font-bold text-[#3B2A1E] group-hover:text-[#6B4423]">
@@ -148,7 +148,7 @@ export const UserHome = ({ onSelectMedia, onOpenProfile, onOpenLibrary }: UserHo
                         </div>
                       </div>
 
-                      {/* Pasek postępu (0–100) */}
+                      {/* Progress bar (0-100) */}
                       {showProgressBar && (
                         <div className="my-2">
                           <div className="h-3.5 w-full overflow-hidden rounded-full border border-[#CBB9A3] bg-[#E8DEC8]">
@@ -200,7 +200,7 @@ export const UserHome = ({ onSelectMedia, onOpenProfile, onOpenLibrary }: UserHo
 
         <FriendsFeed onSelectMedia={onSelectMedia} onOpenProfile={onOpenProfile} />
 
-        {/* MOŻE CI SIĘ SPODOBAĆ (REKOMENDACJE Z /works/suggested/) */}
+        {/* "Może ci się spodobać" (suggestions from /works/suggested/) */}
         <section className="rounded-xl border border-[#D5C5B2] bg-[#F3ECE1] p-5 shadow-xs">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-lg font-bold text-[#3B2A1E]">
@@ -219,7 +219,7 @@ export const UserHome = ({ onSelectMedia, onOpenProfile, onOpenLibrary }: UserHo
         </section>
       </div>
 
-      {/* PRAWA KOLUMNA: BIBLIOTEKA */}
+      {/* Right column: library */}
       <aside className="relative flex flex-col rounded-xl border border-[#D5C5B2] bg-[#F3ECE1] p-5 shadow-xs lg:col-span-4">
         <div>
           <div className="mb-4 flex items-center justify-between">

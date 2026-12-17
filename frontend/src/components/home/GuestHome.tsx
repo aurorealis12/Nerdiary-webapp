@@ -71,7 +71,7 @@ export const GuestHome = ({ onSelectMedia }: GuestHomeProps) => {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* BANER POWITALNY (CTA) */}
+      {/* Welcome banner (call to action) */}
       <section className="rounded-xl border border-[#D5C5B2] bg-[#F3ECE1] px-6 py-5 shadow-xs">
         <h1 className="text-center text-lg font-bold text-[#3B2A1E] sm:text-xl">
           Załóż swoją wirtualną bibliotekę z Nerdiary już dzisiaj!
@@ -97,7 +97,7 @@ export const GuestHome = ({ onSelectMedia }: GuestHomeProps) => {
         </div>
       </section>
 
-      {/* SEKCJA 1: POPULARNE DZIEŁA */}
+      {/* Section 1: popular works */}
       <section className="rounded-xl border border-[#D5C5B2] bg-[#F3ECE1] p-5 shadow-xs">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-xl font-bold text-[#3B2A1E]">Popularne dzieła</h2>
@@ -139,7 +139,7 @@ export const GuestHome = ({ onSelectMedia }: GuestHomeProps) => {
         )}
       </section>
 
-      {/* SEKCJA 2: OSTATNIO DODANE */}
+      {/* Section 2: recently added */}
       <section className="rounded-xl border border-[#D5C5B2] bg-[#F3ECE1] p-5 shadow-xs">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-xl font-bold text-[#3B2A1E]">Ostatnio dodane</h2>
@@ -173,7 +173,7 @@ export const GuestHome = ({ onSelectMedia }: GuestHomeProps) => {
         )}
       </section>
 
-      {/* SEKCJE INFORMACYJNE */}
+      {/* About the app */}
       <div className="flex flex-col gap-4">
         {INFO_SECTIONS.map(({ title, description, icon: Icon }) => (
           <Card

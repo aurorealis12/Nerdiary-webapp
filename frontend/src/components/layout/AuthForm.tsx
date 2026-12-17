@@ -105,7 +105,7 @@ export const AuthForm = ({ defaultTab = "login" }: AuthFormProps) => {
                         </CardHeader>
 
                         <CardContent className="space-y-4">
-                            {/* Komunikat ogólny (np. 429 Too Many Requests, 403 CSRF, non_field_errors) */}
+                            {/* General message (e.g. 429 Too Many Requests, 403 CSRF, non_field_errors) */}
                             {generalError && (
                                 <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">
                                     {generalError}
@@ -155,7 +155,7 @@ export const AuthForm = ({ defaultTab = "login" }: AuthFormProps) => {
                         </CardHeader>
 
                         <CardContent className="space-y-4">
-                            {/* Komunikat ogólny (np. 429 Too Many Requests, 403 CSRF, non_field_errors) */}
+                            {/* General message (e.g. 429 Too Many Requests, 403 CSRF, non_field_errors) */}
                             {generalError && (
                                 <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">
                                     {generalError}

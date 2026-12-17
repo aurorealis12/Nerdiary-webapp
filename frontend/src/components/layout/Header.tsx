@@ -109,10 +109,10 @@ export const Header = ({ onHomeClick, onProfileClick, onLibraryClick, onInboxCli
           />
         </div>
 
-        {/* Środek: Rozwijane menu z dynamicznymi kategoriami */}
+        {/* Middle: drop-down menus with the categories */}
         <NavigationMenu className="hidden md:flex">
           <NavigationMenuList className="gap-1">
-            {/* Zakładka: Przeglądaj */}
+            {/* Menu: Przeglądaj */}
             <NavigationMenuItem>
               <NavigationMenuTrigger className="h-8 border border-[#D5C5B2] bg-[#FAF6F0] text-xs font-semibold text-[#4A3525] hover:bg-[#E8DEC8] hover:text-[#3B2A1E] data-[state=open]:bg-[#E8DEC8]">
                 Przeglądaj
@@ -138,7 +138,7 @@ export const Header = ({ onHomeClick, onProfileClick, onLibraryClick, onInboxCli
               </NavigationMenuContent>
             </NavigationMenuItem>
 
-            {/* Zakładka: Społeczność */}
+            {/* Menu: Społeczność */}
             <NavigationMenuItem>
               <NavigationMenuTrigger className="h-8 border border-[#D5C5B2] bg-[#FAF6F0] text-xs font-semibold text-[#4A3525] hover:bg-[#E8DEC8] hover:text-[#3B2A1E] data-[state=open]:bg-[#E8DEC8]">
                 Społeczność
@@ -166,7 +166,7 @@ export const Header = ({ onHomeClick, onProfileClick, onLibraryClick, onInboxCli
           </NavigationMenuList>
         </NavigationMenu>
 
-        {/* Prawa strona: Zależna od stanu zalogowania */}
+        {/* Right side: depends on whether the user is logged in */}
         <div className="flex shrink-0 items-center gap-1.5">
           {isLoading ? null : user ? (
             <>

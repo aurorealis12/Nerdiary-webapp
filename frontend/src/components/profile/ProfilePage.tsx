@@ -104,7 +104,7 @@ export const ProfilePage = ({ username, onSelectMedia, onUsernameChanged }: Prof
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-      {/* LEWA KOLUMNA: ZDJĘCIE I DANE */}
+      {/* Left column: photo and details */}
       <aside className="flex flex-col gap-6 lg:col-span-4">
         <section className="flex flex-col items-center rounded-xl border border-[#D5C5B2] bg-[#F3ECE1] p-6 text-center shadow-xs">
           <UserAvatar username={profile.username} avatar={profile.avatar} className="h-36 w-36 text-6xl" />
@@ -179,7 +179,7 @@ export const ProfilePage = ({ username, onSelectMedia, onUsernameChanged }: Prof
         </section>
       </aside>
 
-      {/* PRAWA KOLUMNA: AKTYWNOŚĆ, RECENZJE, STATYSTYKI (albo cała biblioteka) */}
+      {/* Right column: activity, reviews, statistics (or the whole library) */}
       <div className="flex flex-col gap-6 lg:col-span-8">
         {showLibrary && !isOwn ? (
           <UserLibrary username={profile.username} onBack={() => setShowLibrary(false)} onSelectMedia={onSelectMedia} />

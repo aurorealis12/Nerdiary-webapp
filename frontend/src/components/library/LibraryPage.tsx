@@ -242,7 +242,7 @@ export const LibraryPage = ({ onSelectMedia, initialStatus = null }: LibraryPage
         </div>
 
         <section className="flex flex-col gap-4 lg:col-span-9">
-          {/* PASEK FILTRÓW */}
+          {/* Filter bar */}
           <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#D5C5B2] bg-[#F3ECE1] p-3">
             <div className="w-full">
               <MediaTypeChips value={mediaTypes} onChange={setMediaTypes} />
