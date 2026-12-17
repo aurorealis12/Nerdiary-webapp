@@ -178,7 +178,7 @@ CORS_ALLOWED_ORIGINS = [
 # the old EMAIL_* settings next to MAILERS.)
 DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default='Nerdiary <no-reply@nerdiary.local>')
 # Base address of the frontend, used in the reset link.
-FRONTEND_URL = config('FRONTEND_URL', default='http://localhost:5173')
+FRONTEND_URL = config('FRONTEND_URL', default='https://roundish-illusion-livable.ngrok-free.dev')
 PASSWORD_RESET_TIMEOUT = 60 * 60  # seconds
 
 # The frontend sends the session and CSRF cookies from another port.
