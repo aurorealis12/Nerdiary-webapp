@@ -27,6 +27,14 @@ MAX_COVER_SIZE = 5 * 1024 * 1024
 MAX_OWN_WORKS = 200
 MAX_CREATORS = 5
 
+
+def check_own_work_limit(user):
+    # Checked again under a lock when saving (WorkViewSet.perform_create, limits.py).
+    if Work.objects.filter(created_by=user).count() >= MAX_OWN_WORKS:
+        raise serializers.ValidationError(
+            {"non_field_errors": [f"Możesz dodać maksymalnie {MAX_OWN_WORKS} własnych dzieł."]}
+        )
+
 # The role given to the creators named by the person who adds a work.
 CREATOR_ROLE_BY_TYPE = {
     Work.MediaType.BOOK: Credit.Role.AUTHOR,
@@ -173,10 +181,7 @@ class WorkSerializer(CoverLinkMixin, serializers.ModelSerializer):
     def validate(self, attrs):
         request = self.context.get("request")
         if self.instance is None and request and request.user.is_authenticated:
-            if Work.objects.filter(created_by=request.user).count() >= MAX_OWN_WORKS:
-                raise serializers.ValidationError(
-                    f"Możesz dodać maksymalnie {MAX_OWN_WORKS} własnych dzieł."
-                )
+            check_own_work_limit(request.user)
         return attrs
 
     def _set_creators(self, work, names):
@@ -320,6 +325,15 @@ class OwnTagField(serializers.PrimaryKeyRelatedField):
 MAX_LISTS_PER_USER = 50
 
 
+def over_list_limit(user):
+    # Checked again under a lock when saving (UserListViewSet.perform_create, limits.py).
+    return UserList.objects.filter(owner=user).count() >= MAX_LISTS_PER_USER
+
+
+def list_limit_message():
+    return f"Możesz mieć najwyżej {MAX_LISTS_PER_USER} list."
+
+
 class UserListSerializer(UniqueNameMixin, serializers.ModelSerializer):
     duplicate_name_message = "Masz już listę o tej nazwie."
     entry_count = serializers.SerializerMethodField()
@@ -341,8 +355,8 @@ class UserListSerializer(UniqueNameMixin, serializers.ModelSerializer):
             lists = lists.exclude(pk=self.instance.pk)
         if lists.exists():
             raise serializers.ValidationError(self.duplicate_name_message)
-        if not self.instance and UserList.objects.filter(owner=user).count() >= MAX_LISTS_PER_USER:
-            raise serializers.ValidationError(f"Możesz mieć najwyżej {MAX_LISTS_PER_USER} list.")
+        if not self.instance and over_list_limit(user):
+            raise serializers.ValidationError(list_limit_message())
         return value
 
 

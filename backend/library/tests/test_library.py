@@ -298,6 +298,18 @@ class UserListApiTests(BaseTests):
             self.create_list(f"Lista {number}")
         self.assertEqual(self.client.post(self.url, {"name": "Za dużo"}, format="json").status_code, 400)
 
+    def test_list_limit_is_checked_again_when_saving(self):
+        # Another request saved a list after this one passed validation.
+        from .. import serializers
+
+        self.create_list("Zapisana w międzyczasie")
+        with mock.patch.object(serializers, "MAX_LISTS_PER_USER", 1), \
+                mock.patch.object(serializers, "over_list_limit", lambda user: False):
+            response = self.client.post(self.url, {"name": "Jedna za dużo"}, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data["name"], ["Możesz mieć najwyżej 1 list."])
+        self.assertEqual(UserList.objects.filter(owner=self.alice).count(), 1)
+
     def test_only_own_lists_are_visible_and_editable(self):
         mine = self.create_list("Moja")
         theirs = self.create_list("Cudza", owner=self.bob)

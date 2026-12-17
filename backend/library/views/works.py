@@ -2,6 +2,7 @@
 
 from django.contrib.postgres.lookups import Unaccent
 from django.contrib.postgres.search import TrigramSimilarity, TrigramWordSimilarity
+from django.db import transaction
 from django.db.models import Count, Exists, F, OuterRef, Prefetch, Q, Subquery
 from django.db.models.functions import Coalesce, Greatest
 from django.shortcuts import get_object_or_404
@@ -21,6 +22,7 @@ from ..external_views import (
     live_details,
     result_data,
 )
+from ..limits import lock_users
 from ..models import Credit, Genre, LibraryEntry, Person, ReviewLike, Work, visible_to
 from ..permissions import IsAuthorOrReadOnly
 from ..providers import genres as genre_names
@@ -32,6 +34,7 @@ from ..serializers import (
     ReviewSerializer,
     WorkSerializer,
     WorkSummarySerializer,
+    check_own_work_limit,
 )
 from .common import (
     DefaultPagination,
@@ -232,8 +235,13 @@ class WorkViewSet(viewsets.ModelViewSet):
         return order_works(queryset.distinct(), params.get("ordering"), ranked)
 
     def perform_create(self, serializer):
-        # Taken from the session, so API users cannot add works to the catalogue.
-        serializer.save(created_by=self.request.user)
+        user = self.request.user
+        with transaction.atomic():
+            # The limit was checked in the serializer; again here, under a lock (limits.py).
+            lock_users(user)
+            check_own_work_limit(user)
+            # Taken from the session, so API users cannot add works to the catalogue.
+            serializer.save(created_by=user)
 
     @extend_schema(
         responses=inline_serializer(

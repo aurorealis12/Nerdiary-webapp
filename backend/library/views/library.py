@@ -1,12 +1,20 @@
 """The signed-in user's library entries, lists and tags."""
 
+from django.db import transaction
 from django.db.models import Count
 from drf_spectacular.utils import extend_schema, extend_schema_view
-from rest_framework import viewsets
+from rest_framework import serializers, viewsets
 from rest_framework.permissions import IsAuthenticated
 
+from ..limits import lock_users
 from ..models import LibraryEntry, Tag, UserList
-from ..serializers import LibraryEntrySerializer, TagSerializer, UserListSerializer
+from ..serializers import (
+    LibraryEntrySerializer,
+    TagSerializer,
+    UserListSerializer,
+    list_limit_message,
+    over_list_limit,
+)
 from .common import ENTRY_FILTERS, DefaultPagination, filter_entries
 
 
@@ -45,7 +53,13 @@ class UserListViewSet(viewsets.ModelViewSet):
         )
 
     def perform_create(self, serializer):
-        serializer.save(owner=self.request.user)
+        user = self.request.user
+        with transaction.atomic():
+            # The limit was checked in the serializer; again here, under a lock (limits.py).
+            lock_users(user)
+            if over_list_limit(user):
+                raise serializers.ValidationError({"name": [list_limit_message()]})
+            serializer.save(owner=user)
 
 
 class TagViewSet(viewsets.ModelViewSet):
