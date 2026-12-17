@@ -26,13 +26,14 @@ import { Mascot } from '@/components/layout/Mascot'
 // The server is typo tolerant from 3 characters; shorter text would find too much.
 const MIN_SEARCH_LENGTH = 3
 
-// `added` is used on the guest home page only.
-type SortChoice = Exclude<WorkOrdering, 'added'> | 'match'
+type SortChoice = WorkOrdering | 'match'
 
+// `new` is the latest release, `added` the latest added to the catalogue.
 const SORT_LABELS: Record<SortChoice, string> = {
   match: 'Najlepiej dopasowane',
   popular: 'Najpopularniejsze',
   new: 'Najnowsze',
+  added: 'Ostatnio dodane',
   title: 'Tytuł A–Z',
 }
 
