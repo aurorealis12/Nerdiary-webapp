@@ -318,6 +318,26 @@ class LibraryEntry(models.Model):
         ]
         indexes = [models.Index(fields=["user", "-activity_at"], name="entry_user_activity")]
 
+    @classmethod
+    def sync_status_and_progress(cls, status, progress, old_status=None, old_progress=0):
+        """Keeps "finished" and 100% progress together; returns the (status, progress) to save.
+
+        Whatever changed in this edit decides: finishing sets 100%, reaching 100% finishes,
+        lowering the progress of a finished work makes it current again, and leaving
+        "finished" without a new progress starts it from 0%. Old values None mean a new entry.
+        """
+        status_changed = status != old_status
+        progress_changed = progress != old_progress
+        if status_changed and status == cls.Status.COMPLETED:
+            return status, 100
+        if progress_changed and progress == 100:
+            return cls.Status.COMPLETED, progress
+        if progress_changed and status == old_status == cls.Status.COMPLETED:
+            return cls.Status.IN_PROGRESS, progress
+        if status_changed and old_status == cls.Status.COMPLETED and progress == 100:
+            return status, 0
+        return status, progress
+
     def note_activity(self, before=None):
         """Updates `activity` after a change. `before` is (status, rating, review) as they were, None for a new entry."""
         old_status, old_rating, old_review = before or (None, None, "")
