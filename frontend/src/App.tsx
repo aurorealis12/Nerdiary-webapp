@@ -1,23 +1,53 @@
-import { useEffect, useRef } from 'react'
+import { lazy, Suspense, useEffect, useRef } from 'react'
 import { AuthProvider, useAuth } from '@/contexts/AuthContext'
 import { Header } from '@/components/layout/Header'
 import { Footer } from '@/components/layout/Footer'
 import { GuestHome } from '@/components/home/GuestHome'
 import { UserHome } from '@/components/home/UserHome'
-import { MediaPage } from '@/components/media/MediaPage'
-import { ResetPasswordPage } from '@/components/layout/ResetPasswordPage'
-import { ProfilePage } from '@/components/profile/ProfilePage'
-import { LibraryPage } from '@/components/library/LibraryPage'
-import { FranchisePage } from '@/components/franchise/FranchisePage'
-import { ExternalUniversePage } from '@/components/franchise/ExternalUniversePage'
-import { BrowsePage } from '@/components/browse/BrowsePage'
-import { InboxPage } from '@/components/social/InboxPage'
-import { FriendsPage } from '@/components/social/FriendsPage'
-import { CommunityPage } from '@/components/social/CommunityPage'
-import { DataSourcesPage } from '@/components/layout/DataSourcesPage'
 import { NotFoundPage } from '@/components/layout/NotFoundPage'
 import { MouseLoader } from '@/components/layout/MouseLoader'
+import { PageLoadBoundary } from '@/components/layout/PageLoadBoundary'
 import { goBack, navigate, paths, useRoute, type Route } from '@/router'
+
+// The home pages come with the app; every other page is a separate file fetched when it is first
+// opened, so the first visit downloads less. The pages people open most are fetched in the background
+// once the browser is idle (see below), so opening them does not wait.
+const loadMediaPage = () => import('@/components/media/MediaPage')
+const loadLibraryPage = () => import('@/components/library/LibraryPage')
+const loadBrowsePage = () => import('@/components/browse/BrowsePage')
+
+const MediaPage = lazy(() => loadMediaPage().then((m) => ({ default: m.MediaPage })))
+const LibraryPage = lazy(() => loadLibraryPage().then((m) => ({ default: m.LibraryPage })))
+const BrowsePage = lazy(() => loadBrowsePage().then((m) => ({ default: m.BrowsePage })))
+const ResetPasswordPage = lazy(() =>
+  import('@/components/layout/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })),
+)
+const ProfilePage = lazy(() => import('@/components/profile/ProfilePage').then((m) => ({ default: m.ProfilePage })))
+const FranchisePage = lazy(() =>
+  import('@/components/franchise/FranchisePage').then((m) => ({ default: m.FranchisePage })),
+)
+const ExternalUniversePage = lazy(() =>
+  import('@/components/franchise/ExternalUniversePage').then((m) => ({ default: m.ExternalUniversePage })),
+)
+const InboxPage = lazy(() => import('@/components/social/InboxPage').then((m) => ({ default: m.InboxPage })))
+const FriendsPage = lazy(() => import('@/components/social/FriendsPage').then((m) => ({ default: m.FriendsPage })))
+const CommunityPage = lazy(() =>
+  import('@/components/social/CommunityPage').then((m) => ({ default: m.CommunityPage })),
+)
+const DataSourcesPage = lazy(() =>
+  import('@/components/layout/DataSourcesPage').then((m) => ({ default: m.DataSourcesPage })),
+)
+
+const prefetchCommonPages = () => {
+  // A failure here is not shown: the page is fetched again (and an error shown) when opened.
+  for (const load of [loadMediaPage, loadLibraryPage, loadBrowsePage]) load().catch(() => {})
+}
+
+const PageLoader = () => (
+  <div className="flex min-h-[50vh] items-center justify-center text-sm text-[#7D6149]">
+    <MouseLoader size={56} />
+  </div>
+)
 
 // Profiles, the library and the social pages are for logged-in users only.
 const MEMBERS_ONLY: Route['name'][] = ['library', 'profile', 'inbox', 'friends', 'community', 'universe']
@@ -43,6 +73,16 @@ const AppContent = () => {
     if (previousId.current !== null && previousId.current !== currentId) navigate(paths.home(), { replace: true })
     previousId.current = currentId
   }, [currentId])
+
+  useEffect(() => {
+    // requestIdleCallback is missing in Safari; a short delay does the same there.
+    if ('requestIdleCallback' in window) {
+      const id = window.requestIdleCallback(prefetchCommonPages, { timeout: 5000 })
+      return () => window.cancelIdleCallback(id)
+    }
+    const id = setTimeout(prefetchCommonPages, 2000)
+    return () => clearTimeout(id)
+  }, [])
 
   const openWork = (id: number) => navigate(paths.work(id))
   const openProfile = (username: string) => navigate(paths.profile(username))
@@ -154,7 +194,11 @@ const AppContent = () => {
       />
 
       <main className="flex-1 overflow-y-auto pt-6">
-        <div className="mx-auto w-[92%] pb-6 lg:w-[75%]">{renderPage()}</div>
+        <div className="mx-auto w-[92%] pb-6 lg:w-[75%]">
+          <PageLoadBoundary resetKey={visit}>
+            <Suspense fallback={<PageLoader />}>{renderPage()}</Suspense>
+          </PageLoadBoundary>
+        </div>
       </main>
 
       <Footer onSourcesClick={() => navigate(paths.sources())} />
