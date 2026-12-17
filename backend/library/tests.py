@@ -36,6 +36,7 @@ from .models import (
     UserList,
     Work,
 )
+from .serializers import TagSerializer, UserListSerializer
 
 User = get_user_model()
 
@@ -414,6 +415,15 @@ class TagApiTests(BaseTests):
         self.login()
         self.assertEqual(self.create_tag("Cozy").status_code, 201)
         self.assertEqual(self.create_tag("cozy").status_code, 400)
+
+    def test_same_name_created_at_once_is_a_400(self):
+        # Another request saved the name after this one passed validation.
+        Tag.objects.create(owner=self.alice, name="Cozy")
+        self.login()
+        with mock.patch.object(TagSerializer, "validate_name", lambda self, value: value):
+            response = self.create_tag("Cozy")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data["name"], ["Masz już tag o tej nazwie."])
 
     def test_cannot_change_other_users_tag(self):
         tag = Tag.objects.create(owner=self.bob, name="Bob tag")
@@ -941,6 +951,14 @@ class UserListApiTests(BaseTests):
         self.client.force_authenticate(None)
         self.assertEqual(self.client.get(self.url).status_code, 403)
         self.assertEqual(self.client.post(self.url, {"name": "X"}, format="json").status_code, 403)
+
+    def test_same_name_created_at_once_is_a_400(self):
+        # Another request saved the name after this one passed validation.
+        self.create_list("Summer")
+        with mock.patch.object(UserListSerializer, "validate_name", lambda self, value: value):
+            response = self.client.post(self.url, {"name": "Summer"}, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data["name"], ["Masz już listę o tej nazwie."])
 
     def test_create_rename_and_delete(self):
         response = self.client.post(self.url, {"name": "  Ulubione  "}, format="json")
