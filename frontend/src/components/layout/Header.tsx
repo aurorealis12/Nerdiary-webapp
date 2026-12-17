@@ -87,7 +87,9 @@ export const Header = ({ onHomeClick, onProfileClick, onLibraryClick, onInboxCli
     <header className="sticky top-0 z-30 w-full border-b border-[#DFD3C3] bg-[#F3ECE1]/95 backdrop-blur-sm">
       <div className="mx-auto flex w-[92%] flex-wrap items-center justify-between gap-3 py-3 lg:w-[75%]">
         {/* Lewa strona: Logo + Wyszukiwarka */}
-        <div className="flex min-w-0 flex-1 items-center gap-3">
+        {/* A minimum width keeps the search box visible: without it the box shrank to nothing and
+            slid under the menu; now the menu and the buttons wrap to a second row instead. */}
+        <div className="flex min-w-72 flex-1 items-center gap-3">
           <a
             href="/"
             onClick={(event) => {

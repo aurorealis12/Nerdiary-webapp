@@ -92,7 +92,8 @@ export const EditProfileDialog = ({ onClose, onSaved }: EditProfileDialogProps) 
       <DialogContent className="border-none bg-transparent p-0 shadow-none sm:max-w-md">
         <DialogTitle className="sr-only">Edycja profilu</DialogTitle>
         <Card className="border-[#D5C5B2] bg-[#FAF6F0] text-[#3B2A1E]">
-          <form onSubmit={handleSubmit}>
+          {/* The form sits between the card and its parts, so it needs the card's own spacing. */}
+          <form onSubmit={handleSubmit} className="flex flex-col gap-(--card-spacing)">
             <CardHeader>
               <CardTitle>Edytuj profil</CardTitle>
               <CardDescription>Zdjęcie widzą wszyscy użytkownicy. JPEG, PNG lub WebP, do 2 MB.</CardDescription>
