@@ -208,6 +208,8 @@ REST_FRAMEWORK = {
         'register': '20/hour',
         'password_reset': '5/hour',
         'password_reset_confirm': '20/hour',
+        'password_change': '10/hour',
+        'username_change': '10/hour',
         'external_search': '30/min',
         'external_import': '20/min',
         'external_live': '60/min',
