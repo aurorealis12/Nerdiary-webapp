@@ -20,7 +20,7 @@
    ```
 
    If you already have `user1`, only create the database. Do not reuse a database
-   created from `backup.sql`: the custom user model needs a new, empty one.
+   created from the old `backup.sql` dump: the custom user model needs a new, empty one.
 4. Copy the `DB_*` variables from `.env.example` to `backend/.env` and set your own values
    (`DB_NAME=nerdiary_dev`).
 5. From `backend/`, with the virtual environment activated:
@@ -32,8 +32,7 @@
    python manage.py runserver
    ```
 
-Django migrations create the tables. Do not import `backup.sql`; it is kept only as a
-reference for the old schema and its test data.
+Django migrations create the tables. For demo data run `python manage.py seed_demo`.
 
 ## Changing models
 
