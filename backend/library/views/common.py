@@ -44,17 +44,20 @@ def shared_entries():
     return visible_to(entries, AnonymousUser())
 
 
-def filter_entries(queryset, params, public_lists_only=False):
+def filter_entries(queryset, params, for_others=False):
+    """`for_others`: the entries are someone else's, so their tags are private and only
+    their public lists can be used as a filter."""
     if entry_status := params.get("status"):
         queryset = queryset.filter(status=entry_status)
     if tag := params.get("tag"):
         if not tag.isdecimal():
             raise ValidationError({"tag": "Oczekiwano identyfikatora tagu."})
-        queryset = queryset.filter(tags__id=tag)
+        # Another user's tags give no results, so their tagging cannot be probed by id.
+        queryset = queryset.none() if for_others else queryset.filter(tags__id=tag)
     if list_id := params.get("list"):
         if not list_id.isdecimal():
             raise ValidationError({"list": "Oczekiwano identyfikatora listy."})
-        if public_lists_only:
+        if for_others:
             # One filter() call, so the same list must be public and have this id.
             queryset = queryset.filter(lists__id=list_id, lists__is_public=True)
         else:

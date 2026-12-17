@@ -74,11 +74,11 @@ class UserLibraryView(generics.ListAPIView):
         owner = get_object_or_404(
             get_user_model(), username=self.kwargs["username"], is_active=True
         )
-        # Entries on a hidden list are not shown to other people, and such a list
-        # cannot be used as a filter either.
+        # Entries on a hidden list are not shown to other people, and neither such a list
+        # nor the owner's tags can be used as a filter.
         queryset = visible_to(LibraryEntry.objects.filter(user=owner), self.request.user)
         return filter_entries(
-            queryset, self.request.query_params, public_lists_only=owner.id != self.request.user.id
+            queryset, self.request.query_params, for_others=owner.id != self.request.user.id
         )
 
 

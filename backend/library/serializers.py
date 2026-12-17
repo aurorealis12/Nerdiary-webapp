@@ -374,10 +374,13 @@ class LibraryEntrySerializer(serializers.ModelSerializer):
         data = super().to_representation(instance)
         request = self.context.get("request")
         if request is None or request.user.id != instance.user_id:
-            # Other people see only the public lists. Without a request we assume the safe case.
+            # Other people see only the public lists and never the tags, which are private.
+            # Without a request we assume the safe case.
             visible = [item for item in instance.lists.all() if item.is_public]
             data["lists"] = [item.id for item in visible]
             data["list_names"] = [item.name for item in visible]
+            data["tags"] = []
+            data["tag_names"] = []
         return data
 
     def validate_work(self, work):
