@@ -41,6 +41,8 @@ const INFO_SECTIONS = [
   },
 ]
 
+const LOAD_ERROR = 'Nie udało się załadować dzieł. Sprawdź połączenie i odśwież stronę.'
+
 interface GuestHomeProps {
   onSelectMedia?: (id: number) => void
 }
@@ -51,25 +53,30 @@ export const GuestHome = ({ onSelectMedia }: GuestHomeProps) => {
   const [popularWorks, setPopularWorks] = useState<Work[]>([])
   const [recentlyAdded, setRecentlyAdded] = useState<Work[]>([])
   const [isLoadingWorks, setIsLoadingWorks] = useState(true)
+  // A section whose list could not be loaded says so instead of "no works".
+  const [popularFailed, setPopularFailed] = useState(false)
+  const [addedFailed, setAddedFailed] = useState(false)
 
   useEffect(() => {
     let cancelled = false
     // Popular: in the most libraries. Recently added: the newest works in the catalogue.
-    // A failed list stays empty and its section shows its empty state.
+    // `null` marks a list that failed to load.
     Promise.all([
       worksApi
         .browse({ ordering: 'popular' })
         .then((data) => data.results.slice(0, 10))
-        .catch(() => [] as Work[]),
+        .catch(() => null),
       worksApi
         .browse({ ordering: 'added' })
         .then((data) => data.results.slice(0, 8))
-        .catch(() => [] as Work[]),
+        .catch(() => null),
     ])
       .then(([popular, added]) => {
         if (cancelled) return
-        setPopularWorks(popular)
-        setRecentlyAdded(added)
+        setPopularWorks(popular ?? [])
+        setRecentlyAdded(added ?? [])
+        setPopularFailed(popular === null)
+        setAddedFailed(added === null)
       })
       .finally(() => !cancelled && setIsLoadingWorks(false))
     return () => {
@@ -120,7 +127,9 @@ export const GuestHome = ({ onSelectMedia }: GuestHomeProps) => {
         {isLoadingWorks ? (
           <div className="py-6 text-center text-sm"><MouseLoader label="Ładowanie katalogu..." /></div>
         ) : popularWorks.length === 0 ? (
-          <p className="py-6 text-center text-sm text-[#7D6149]">Brak dzieł w bazie.</p>
+          <p role={popularFailed ? 'alert' : undefined} className="py-6 text-center text-sm text-[#7D6149]">
+            {popularFailed ? LOAD_ERROR : 'Brak dzieł w bazie.'}
+          </p>
         ) : (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-5 lg:grid-cols-10">
             {popularWorks.map((item, index) => (
@@ -162,7 +171,9 @@ export const GuestHome = ({ onSelectMedia }: GuestHomeProps) => {
         {isLoadingWorks ? (
           <div className="py-6 text-center text-sm"><MouseLoader label="Ładowanie nowości..." /></div>
         ) : recentlyAdded.length === 0 ? (
-          <p className="py-6 text-center text-sm text-[#7D6149]">Brak dzieł w bazie.</p>
+          <p role={addedFailed ? 'alert' : undefined} className="py-6 text-center text-sm text-[#7D6149]">
+            {addedFailed ? LOAD_ERROR : 'Brak dzieł w bazie.'}
+          </p>
         ) : (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
             {recentlyAdded.map((item) => (

@@ -22,17 +22,20 @@ export const UserHome = ({ onSelectMedia, onOpenProfile, onOpenLibrary }: UserHo
   const [entries, setEntries] = useState<LibraryEntry[]>([])
   const [suggestions, setSuggestions] = useState<WorkSuggestion[]>([])
   const [isLoading, setIsLoading] = useState(true)
+  // Without it a failed request looked like an empty library.
+  const [libraryFailed, setLibraryFailed] = useState(false)
 
   useEffect(() => {
     Promise.all([
       libraryApi
         .getMyLibrary()
         .then((loaded) => loaded.entries)
-        .catch(() => [] as LibraryEntry[]),
+        .catch(() => null),
       worksApi.getSuggested({ limit: 6 }).catch(() => [] as WorkSuggestion[]),
     ])
       .then(([libraryData, worksData]) => {
-        setEntries(libraryData)
+        setEntries(libraryData ?? [])
+        setLibraryFailed(libraryData === null)
         setSuggestions(worksData)
       })
       .finally(() => setIsLoading(false))
@@ -41,7 +44,7 @@ export const UserHome = ({ onSelectMedia, onOpenProfile, onOpenLibrary }: UserHo
   // The library API embeds a short form of the work in `work_detail`.
   const resolveWork = (entry: LibraryEntry) => entry.work_detail
 
-  // 4 ostatnio aktualizowane pozycje w bibliotece
+  // The 4 latest entries in the library
   const recentActivities = [...entries]
     .sort((a, b) => b.id - a.id)
     .slice(0, 4)
@@ -100,6 +103,10 @@ export const UserHome = ({ onSelectMedia, onOpenProfile, onOpenLibrary }: UserHo
 
           {isLoading ? (
             <div className="py-6 text-center text-sm"><MouseLoader label="Ładowanie aktywności..." /></div>
+          ) : libraryFailed ? (
+            <p role="alert" className="py-6 text-center text-sm text-[#7D6149]">
+              Nie udało się załadować biblioteki. Sprawdź połączenie i odśwież stronę.
+            </p>
           ) : recentActivities.length === 0 ? (
             <p className="py-6 text-center text-sm text-[#7D6149]">
               Twoja biblioteka jest jeszcze pusta. Wybierz dzieło z rekomendacji poniżej, aby je dodać!
