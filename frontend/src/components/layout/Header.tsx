@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { BookOpen, Film, Gamepad2, Music, Tv, BookMarked, Compass, Flame, Users, LogOut, Library, Mail, UserRound } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { BookOpen, Film, Gamepad2, Music, Tv, BookMarked, Compass, Flame, Users, LogOut, Library, Mail, Menu, UserRound, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { NavigationMenu, NavigationMenuContent, NavigationMenuItem, NavigationMenuLink, NavigationMenuList, NavigationMenuTrigger, } from '@/components/ui/navigation-menu'
 import { useAuth } from '@/contexts/AuthContext'
@@ -61,8 +61,20 @@ export const Header = ({ onHomeClick, onProfileClick, onLibraryClick, onInboxCli
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authDefaultTab, setAuthDefaultTab] = useState<"login" | "register">("login");
 
+  // Below the md breakpoint the two drop-down menus are hidden; this panel lists the same links.
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
   const { user, logout, isLoading } = useAuth();
   const counts = useSocialCounts(Boolean(user));
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileMenuOpen(false)
+    }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [mobileMenuOpen])
 
   const openAuthModal = (tab: "login" | "register") => {
     setAuthDefaultTab(tab);
@@ -86,7 +98,7 @@ export const Header = ({ onHomeClick, onProfileClick, onLibraryClick, onInboxCli
   return (
     <header className="sticky top-0 z-30 w-full border-b border-[#DFD3C3] bg-[#F3ECE1]/95 backdrop-blur-sm">
       <div className="mx-auto flex w-[92%] flex-wrap items-center justify-between gap-3 py-3 lg:w-[75%]">
-        {/* Lewa strona: Logo + Wyszukiwarka */}
+        {/* Left side: logo and search */}
         {/* A minimum width keeps the search box visible: without it the box shrank to nothing and
             slid under the menu; now the menu and the buttons wrap to a second row instead. */}
         <div className="flex min-w-72 flex-1 items-center gap-3">
@@ -168,6 +180,17 @@ export const Header = ({ onHomeClick, onProfileClick, onLibraryClick, onInboxCli
 
         {/* Right side: depends on whether the user is logged in */}
         <div className="flex shrink-0 items-center gap-1.5">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setMobileMenuOpen((open) => !open)}
+            aria-expanded={mobileMenuOpen}
+            aria-controls="mobile-menu"
+            className="h-8 gap-1.5 border-[#D5C5B2] bg-[#FAF6F0] text-xs font-semibold text-[#4A3525] hover:bg-[#E8DEC8] md:hidden"
+          >
+            {mobileMenuOpen ? <X className="h-3.5 w-3.5" /> : <Menu className="h-3.5 w-3.5" />}
+            Menu
+          </Button>
           {isLoading ? null : user ? (
             <>
               <Button
@@ -244,6 +267,55 @@ export const Header = ({ onHomeClick, onProfileClick, onLibraryClick, onInboxCli
           )}
         </div>
       </div>
+
+      {mobileMenuOpen && (
+        <nav
+          id="mobile-menu"
+          aria-label="Menu"
+          className="mx-auto grid w-[92%] gap-4 border-t border-[#DFD3C3] py-3 sm:grid-cols-2 md:hidden"
+        >
+          <div>
+            <p className="mb-1 px-3 text-xs font-bold tracking-wide text-[#6B4423] uppercase">Przeglądaj</p>
+            <ul className="grid grid-cols-2 gap-1">
+              {BROWSE_CATEGORIES.map(({ label, mediaType, icon: Icon }) => (
+                <li key={label}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false)
+                      onBrowseClick?.(mediaType)
+                    }}
+                    className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm font-medium text-[#3B2A1E] hover:bg-[#E8DEC8]"
+                  >
+                    <Icon className="h-4 w-4 shrink-0 text-[#6B4423]" />
+                    {label}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <p className="mb-1 px-3 text-xs font-bold tracking-wide text-[#6B4423] uppercase">Społeczność</p>
+            <ul className="flex flex-col gap-1">
+              {COMMUNITY_LINKS.map(({ label, target, icon: Icon }) => (
+                <li key={target}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false)
+                      openCommunity(target)
+                    }}
+                    className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm font-medium text-[#3B2A1E] hover:bg-[#E8DEC8]"
+                  >
+                    <Icon className="h-4 w-4 shrink-0 text-[#6B4423]" />
+                    {label}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </nav>
+      )}
 
       {!user && (
         <Dialog open={authModalOpen} onOpenChange={setAuthModalOpen}>
