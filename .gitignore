@@ -224,3 +224,7 @@ __marimo__/
 
 # User uploads
 backend/media/
+
+# Local tools and files: Claude Code settings and worktrees, screenshots
+.claude/
+/images/

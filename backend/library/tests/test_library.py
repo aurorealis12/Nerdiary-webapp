@@ -213,6 +213,27 @@ class TagApiTests(BaseTests):
         self.assertEqual(self.client.get(url, {"tag": other.id}).data["count"], 0)
         self.assertEqual(self.client.get(url, {"tag": "abc"}).status_code, 400)
 
+    def test_tags_are_private_in_other_users_library(self):
+        tag = Tag.objects.create(owner=self.bob, name="Guilty pleasure")
+        entry = LibraryEntry.objects.create(user=self.bob, work=self.catalogue)
+        entry.tags.add(tag)
+        url = reverse("user-library", args=["bob"])
+        self.login()
+        response = self.client.get(url)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(response.data["results"][0]["tags"], [])
+        self.assertEqual(response.data["results"][0]["tag_names"], [])
+        self.assertNotIn("Guilty pleasure", response.content.decode())
+        profile = self.client.get(reverse("user-profile", args=["bob"]))
+        self.assertNotIn("Guilty pleasure", profile.content.decode())
+        # Filtering by the tag's id tells nothing about bob's tagging.
+        self.assertEqual(self.client.get(url, {"tag": tag.id}).data["count"], 0)
+        # Bob still sees his own tags.
+        self.login(self.bob)
+        own = self.client.get(url)
+        self.assertEqual(own.data["results"][0]["tag_names"], ["Guilty pleasure"])
+        self.assertEqual(self.client.get(url, {"tag": tag.id}).data["count"], 1)
+
     def test_other_users_tag_cannot_be_attached(self):
         tag = Tag.objects.create(owner=self.bob, name="Bob tag")
         self.login()

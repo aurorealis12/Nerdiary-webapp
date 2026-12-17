@@ -37,6 +37,7 @@ A temporary tunnel (ngrok) is set up in `backend/.env`, see `backend/.env.exampl
 cd backend
 .\.venv\Scripts\python.exe manage.py test
 cd ..\frontend
+npm test           # Vitest: the API client and the router (npm run test:watch while coding)
 npm run lint
 npm run build
 ```

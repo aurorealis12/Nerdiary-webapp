@@ -111,7 +111,8 @@ it in `/api/users/{username}/lists/` and cannot filter your library by it. The e
 list are hidden from other users too, even when they are also on a public list: they are left out
 of `/api/users/{username}/library/`, of your profile (statistics, recent activity and reviews),
 of the reviews of the work, of the friends' feed and of `/api/works/{id}/friends/`. You still see
-all of them. Tag names are visible to anyone who can see the entry.
+all of them. Tags are private: other users get empty `tags` and `tag_names`, and the `tag` filter
+gives them no results.
 
 ## Your own works
 
@@ -260,7 +261,7 @@ attributions and the rate limits are in `EXTERNAL_SOURCES.md`.
 ## Tags and recommendations
 
 Library entries have `tags` (ids, only your own can be assigned) and read-only `tag_names`.
-Tag names are visible to anyone who can see the library.
+Tags are private: only you see them. In other users' libraries `tags` and `tag_names` are empty.
 
 Only catalogue works can be recommended, only to friends (see `SOCIAL_API.md`) and not to yourself. The same recommendation cannot
 be sent again while it is unread. It stays in the inbox until the recipient deletes it, or
