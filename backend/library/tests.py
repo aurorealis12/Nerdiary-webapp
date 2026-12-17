@@ -291,6 +291,49 @@ class LibraryApiTests(BaseTests):
             self.assertEqual(self.add(**data).status_code, 400, data)
         self.assertEqual(self.add(rating=5, progress=100, status="completed").status_code, 201)
 
+    def entry_state(self, response):
+        self.assertIn(response.status_code, (200, 201), response.data)
+        return response.data["status"], response.data["progress"]
+
+    def test_finished_and_full_progress_go_together_when_adding(self):
+        self.login()
+        self.assertEqual(self.entry_state(self.add(status="completed", progress=30)), ("completed", 100))
+        LibraryEntry.objects.all().delete()
+        self.assertEqual(self.entry_state(self.add(status="in_progress", progress=100)), ("completed", 100))
+        LibraryEntry.objects.all().delete()
+        self.assertEqual(self.entry_state(self.add(progress=100)), ("completed", 100))
+        self.assertEqual(LibraryEntry.objects.get().activity, "finished")
+
+    def test_finished_and_full_progress_go_together_when_editing(self):
+        self.login()
+        url = reverse("library-entry-detail", args=[self.add(status="in_progress", progress=40).data["id"]])
+        patch = lambda data: self.entry_state(self.client.patch(url, data, format="json"))  # noqa: E731
+
+        self.assertEqual(patch({"status": "completed"}), ("completed", 100))
+        self.assertEqual(LibraryEntry.objects.get().activity, "finished")
+        # Lowering the progress of a finished work makes it current again.
+        self.assertEqual(patch({"progress": 80}), ("in_progress", 80))
+        self.assertEqual(patch({"progress": 100}), ("completed", 100))
+        # Leaving "finished" without a new progress starts from the beginning...
+        self.assertEqual(patch({"status": "in_progress"}), ("in_progress", 0))
+        patch({"status": "completed"})
+        # ...also when a form sends the old 100% back with the new status...
+        self.assertEqual(patch({"status": "planned", "progress": 100}), ("planned", 0))
+        patch({"status": "completed"})
+        # ...but a new progress sent with it is kept.
+        self.assertEqual(patch({"status": "dropped", "progress": 60}), ("dropped", 60))
+        # Other edits leave both alone.
+        self.assertEqual(patch({"ownership": "owned"}), ("dropped", 60))
+        patch({"status": "completed"})
+        self.assertEqual(patch({"status": "completed", "rating": 5}), ("completed", 100))
+
+    def test_lowering_progress_of_a_finished_work_rejects_a_new_rating(self):
+        self.login()
+        url = reverse("library-entry-detail", args=[self.add(status="completed").data["id"]])
+        response = self.client.patch(url, {"progress": 50, "rating": 4}, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("rating", response.data)
+
     def test_rating_review_and_end_date_only_when_finished_or_dropped(self):
         self.login()
         for status in ("planned", "in_progress"):

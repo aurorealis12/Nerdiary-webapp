@@ -66,9 +66,17 @@ export const EntryEditorDialog = ({
   const [error, setError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
+  // "Finished" and 100% go together, as on the server (LIBRARY_API.md, `progress`).
   const changeStatus = (value: LibraryStatus) => {
     setStatus(value)
     if (value === 'completed') setProgress(100)
+    else if (status === 'completed' && progress === 100) setProgress(0)
+  }
+
+  const changeProgress = (value: number) => {
+    setProgress(value)
+    if (value === 100) setStatus('completed')
+    else if (status === 'completed') setStatus('in_progress')
   }
 
   const addList = async () => {
@@ -234,7 +242,7 @@ export const EntryEditorDialog = ({
                   max={100}
                   step={5}
                   value={progress}
-                  onChange={(e) => setProgress(Number(e.target.value))}
+                  onChange={(e) => changeProgress(Number(e.target.value))}
                   className="w-full accent-[#6B4423]"
                 />
               </div>

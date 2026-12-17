@@ -41,7 +41,15 @@ Lists have 20 items per page: `{"count", "next", "previous", "results"}`. Use `?
 - `rating`: 1-5 or `null`
 - `rating`, `review` and `finished_on` can be sent only with the status `completed` or `dropped`
   (400 otherwise). Entries that already had them keep them until they are edited.
-- `progress`: 0-100, default 0
+- `progress`: 0-100 (percent), default 0
+- `completed` and `progress` 100 go together; the server adjusts the other field and returns the result
+  (also on create). What changed in the request decides:
+  - status changed to `completed` → `progress` becomes 100;
+  - `progress` changed to 100 → status becomes `completed` (friends' feed shows it as finished);
+  - `progress` lowered below 100 on a `completed` entry (status not changed) → status becomes `in_progress`;
+  - status changed from `completed` to another one while `progress` stays 100 → `progress` becomes 0.
+    A different progress sent with the new status is kept.
+  Clients should show the returned `status` and `progress`, not what they sent.
 - `cover`: image URL or `null`. Show a placeholder for `null`.
 
 ## Profile

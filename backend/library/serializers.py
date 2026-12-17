@@ -378,7 +378,19 @@ class LibraryEntrySerializer(serializers.ModelSerializer):
     }
 
     def validate(self, attrs):
-        status = attrs.get("status", getattr(self.instance, "status", LibraryEntry.Status.PLANNED))
+        # "Finished" and 100% progress go together (see LibraryEntry.sync_status_and_progress).
+        old_status = getattr(self.instance, "status", None)
+        old_progress = getattr(self.instance, "progress", 0)
+        status, progress = LibraryEntry.sync_status_and_progress(
+            attrs.get("status", old_status or LibraryEntry.Status.PLANNED),
+            attrs.get("progress", old_progress),
+            old_status,
+            old_progress,
+        )
+        if status != (old_status or LibraryEntry.Status.PLANNED) or "status" in attrs:
+            attrs["status"] = status
+        if progress != old_progress or "progress" in attrs:
+            attrs["progress"] = progress
         if status not in self.FINAL_STATUSES:
             # Only what is sent now: older entries keep what they had until they are edited.
             errors = {field: message for field, message in self.ONLY_WHEN_FINAL.items() if attrs.get(field)}
