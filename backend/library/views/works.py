@@ -243,14 +243,6 @@ class WorkViewSet(viewsets.ModelViewSet):
             # Taken from the session, so API users cannot add works to the catalogue.
             serializer.save(created_by=user)
 
-    def perform_destroy(self, instance):
-        cover = instance.cover.name if instance.cover else ""
-        storage = instance.cover.storage
-        instance.delete()
-        if cover:
-            # Otherwise the file would stay on disk, still served at its address.
-            storage.delete(cover)
-
     @extend_schema(
         responses=inline_serializer(
             "WorkUniverse",
