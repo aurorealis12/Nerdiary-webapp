@@ -8,6 +8,7 @@ Pillow found in the image.
 import uuid
 from pathlib import PurePath
 
+from django.db import transaction
 from PIL import Image
 
 PREFERRED_EXTENSIONS = {"JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp", "GIF": ".gif"}
@@ -35,3 +36,15 @@ def name_by_format(uploaded) -> None:
 def random_name(folder: str, filename: str) -> str:
     """`folder/<random>.<extension of filename>`, for `upload_to`."""
     return f"{folder}/{uuid.uuid4().hex}{PurePath(filename).suffix.lower()}"
+
+
+def delete_file_of(field_file) -> None:
+    """Deletes an uploaded file from storage once the transaction is saved.
+
+    Used when its database row is deleted (post_delete): otherwise the file would stay on disk,
+    still served at its address. After the commit, so a rolled back delete keeps the file.
+    """
+    if not field_file:
+        return
+    name, storage = field_file.name, field_file.storage
+    transaction.on_commit(lambda: storage.delete(name))

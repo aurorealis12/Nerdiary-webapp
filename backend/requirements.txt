@@ -1,10 +1,22 @@
-asgiref==3.13.0
+# What the backend uses directly.
 django==6.1.3
 django-cors-headers==4.9.0
 djangorestframework==3.18.3
-python-decouple==3.8
-sqlparse==0.6.1
-tzdata==2026.6
 drf-spectacular==0.28.0
-psycopg2-binary==2.9.13
 pillow==13.0.0
+psycopg2-binary==2.9.13
+python-decouple==3.8
+
+# Installed with the packages above, pinned too, so every computer gets the same versions.
+# After updating a package: pip install -r requirements.txt, then compare with pip freeze.
+asgiref==3.13.0              # django
+sqlparse==0.6.1              # django
+tzdata==2026.6               # django (time zones on Windows)
+attrs==26.1.0                # jsonschema
+inflection==0.5.1            # drf-spectacular
+jsonschema==4.26.0           # drf-spectacular
+jsonschema-specifications==2025.9.1  # jsonschema
+PyYAML==6.0.3                # drf-spectacular
+referencing==0.37.0          # jsonschema
+rpds-py==2026.9.1            # referencing
+uritemplate==4.2.0           # drf-spectacular

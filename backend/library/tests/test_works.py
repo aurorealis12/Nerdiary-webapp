@@ -257,8 +257,50 @@ class CoverUploadTests(BaseTests):
     def test_deleting_the_work_deletes_its_cover(self):
         work_id = self.upload(self.image("a.png", "PNG")).data["id"]
         name = self.cover_of(work_id)
-        self.assertEqual(self.client.delete(reverse("work-detail", args=[work_id])).status_code, 204)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(self.client.delete(reverse("work-detail", args=[work_id])).status_code, 204)
         self.assertFalse(default_storage.exists(name))
+
+    def test_deleting_an_account_deletes_its_covers_and_avatar(self):
+        work_id = self.upload(self.image("a.png", "PNG")).data["id"]
+        cover = self.cover_of(work_id)
+        self.alice.avatar.save("me.png", self.image("me.png", "PNG"))
+        avatar = self.alice.avatar.name
+        self.assertTrue(default_storage.exists(avatar))
+        with self.captureOnCommitCallbacks(execute=True):
+            self.alice.delete()  # as in the admin; her own works go with her
+        self.assertFalse(Work.objects.filter(pk=work_id).exists())
+        self.assertFalse(default_storage.exists(cover))
+        self.assertFalse(default_storage.exists(avatar))
+
+    def test_a_rolled_back_delete_keeps_the_file(self):
+        work_id = self.upload(self.image("a.png", "PNG")).data["id"]
+        name = self.cover_of(work_id)
+        with self.captureOnCommitCallbacks(execute=False) as callbacks:
+            Work.objects.get(pk=work_id).delete()
+        callbacks.clear()  # the transaction never commits
+        self.assertTrue(default_storage.exists(name))
+
+    def test_migration_gives_old_covers_random_names(self):
+        from importlib import import_module
+
+        from django.apps import apps
+
+        migration = import_module("library.migrations.0016_rename_old_covers")
+        old = default_storage.save("covers/Jan Kowalski skan.png", self.image("x.png", "JPEG"))
+        work = Work.objects.create(title="Old", media_type="book", created_by=self.alice, cover=old)
+        missing = Work.objects.create(title="Gone", media_type="book", created_by=self.alice, cover="covers/gone.png")
+        new_style = self.upload(self.image("b.png", "PNG")).data["id"]
+        kept = self.cover_of(new_style)
+        with self.captureOnCommitCallbacks(execute=True):
+            migration.rename_old_covers(apps, None)
+        work.refresh_from_db()
+        self.assertRegex(work.cover.name, r"^covers/[0-9a-f]{32}\.jpg$")  # the real format: JPEG
+        self.assertTrue(default_storage.exists(work.cover.name))
+        self.assertFalse(default_storage.exists(old))
+        missing.refresh_from_db()
+        self.assertEqual(missing.cover.name, "covers/gone.png")
+        self.assertEqual(self.cover_of(new_style), kept)
 
 
 class CoverLinkApiTests(APITestCase):
