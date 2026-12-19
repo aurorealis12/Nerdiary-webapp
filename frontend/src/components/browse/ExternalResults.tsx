@@ -13,7 +13,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { WorkCover } from '@/components/media/WorkCover'
 import { MEDIA_TYPE_LABELS } from '@/components/media/mediaTypes'
 import { MouseLoader } from '@/components/layout/MouseLoader'
-import { WorkFormDialog } from '@/components/works/WorkFormDialog'
+import { LazyWorkFormDialog as WorkFormDialog } from '@/components/works/LazyWorkFormDialog'
 import { describeApiError } from '@/utils/apiError'
 
 interface ExternalResultsProps {

@@ -47,9 +47,12 @@ export async function apiClient<T>(
           errorData.detail || "Nie znaleziono żądanego zasobu."
         );
       case 429:
+        // The daily import limit has a Polish message of its own; other throttles say it in English.
         throw new ApiError(
           429,
-          "Zbyt wiele prób. Odczekaj chwilę przed kolejną próbą."
+          errorData.code === "import_limit" && errorData.detail
+            ? errorData.detail
+            : "Zbyt wiele prób. Odczekaj chwilę przed kolejną próbą."
         );
       default:
         throw new ApiError(

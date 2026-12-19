@@ -6,12 +6,15 @@ What is saved and what is only fetched live is described in EXTERNAL_SOURCES.md.
 import hashlib
 import logging
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 
 from django.conf import settings
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.db.models import Q
+from django.utils import timezone
 
+from .limits import lock_users
 from .models import BookDetails, Credit, Genre, MusicDetails, Person, Work
 from .providers import ExternalWork, NotFound, ProviderDisabled, ProviderError, get_provider
 from .providers.base import NO_FILTERS, PopularFilters
@@ -24,6 +27,26 @@ UNAVAILABLE = "unavailable"
 
 class Unavailable(Exception):
     """The source is turned off (no key) or did not answer."""
+
+
+class ImportLimitReached(Exception):
+    """The user has added as many new works from the sources as a day allows."""
+
+    def __init__(self, limit: int):
+        super().__init__(limit)
+        self.limit = limit
+
+
+IMPORT_WINDOW = timedelta(days=1)
+
+
+def imports_left(user) -> int | None:
+    """New works this user may still import in the last 24 hours; None when there is no limit."""
+    limit = settings.EXTERNAL_IMPORT_DAILY_LIMIT
+    if not limit:
+        return None
+    since = timezone.now() - IMPORT_WINDOW
+    return max(0, limit - Work.objects.filter(imported_by=user, imported_at__gte=since).count())
 
 
 def _key(*parts: str) -> str:
@@ -310,21 +333,33 @@ def existing_work(source: str, external_id: str) -> Work | None:
     return work
 
 
-def import_work(source: str, external_id: str, media_type: str = "") -> tuple[Work, bool]:
-    """Gets or creates the catalogue work for this source and id. Returns (work, created)."""
+def import_work(source: str, external_id: str, media_type: str = "", user=None) -> tuple[Work, bool]:
+    """Gets or creates the catalogue work for this source and id. Returns (work, created).
+
+    Only a new work counts against the user's daily limit (EXTERNAL_IMPORT_DAILY_LIMIT): a work
+    that is already in the catalogue does not make the database any bigger.
+    """
     provider = _provider(source)
     if not provider.valid_id(external_id):
         raise NotFound()
     work = existing_work(source, external_id)
     if work is not None:
         return work, False
+    # Checked before asking the source too, so a user over the limit costs no request there.
+    if user is not None and imports_left(user) == 0:
+        raise ImportLimitReached(settings.EXTERNAL_IMPORT_DAILY_LIMIT)
 
     data = fetch(source, external_id)
     if media_type not in provider.media_types:
         media_type = data.media_type
     try:
         with transaction.atomic():
-            return _create(data, media_type), True
+            if user is not None:
+                # Requests sent at the same time count one by one (see limits.py).
+                lock_users(user)
+                if imports_left(user) == 0:
+                    raise ImportLimitReached(settings.EXTERNAL_IMPORT_DAILY_LIMIT)
+            return _create(data, media_type, user), True
     except IntegrityError:
         # Somebody imported the same work at the same moment.
         work = existing_work(source, external_id)
@@ -333,7 +368,7 @@ def import_work(source: str, external_id: str, media_type: str = "") -> tuple[Wo
         return work, False
 
 
-def _create(data: ExternalWork, media_type: str) -> Work:
+def _create(data: ExternalWork, media_type: str, user=None) -> Work:
     # Only the small record is saved; the description is fetched live (EXTERNAL_SOURCES.md).
     work = Work.objects.create(
         title=data.title,
@@ -344,6 +379,8 @@ def _create(data: ExternalWork, media_type: str) -> Work:
         created_by=None,
         external_source=data.source,
         external_id=data.external_id,
+        imported_by=user,
+        imported_at=timezone.now() if user is not None else None,
     )
     genre_ids = []
     for name in data.genres:

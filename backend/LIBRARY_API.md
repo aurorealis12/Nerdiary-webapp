@@ -90,7 +90,8 @@ library entries belong to the whole release. A work detail has a read-only `musi
 ## Adding things
 
 A work needs `title` and `media_type`. To upload a cover (max 5 MB), send `FormData` and
-do not set the `Content-Type` header yourself. Repeat the `genres` key for several genres.
+do not set the `Content-Type` header yourself. Like an avatar, the cover gets a random file name with
+the extension of its real format; the old file is deleted when the cover is replaced or the work deleted. Repeat the `genres` key for several genres.
 
 A library entry needs `work` (id). Its work cannot be changed later. Another user's own
 work cannot be added, and a work can be in your library only once.
@@ -111,7 +112,8 @@ it in `/api/users/{username}/lists/` and cannot filter your library by it. The e
 list are hidden from other users too, even when they are also on a public list: they are left out
 of `/api/users/{username}/library/`, of your profile (statistics, recent activity and reviews),
 of the reviews of the work, of the friends' feed and of `/api/works/{id}/friends/`. You still see
-all of them. Tag names are visible to anyone who can see the entry.
+all of them. Tags are private: other users get empty `tags` and `tag_names`, and the `tag` filter
+gives them no results.
 
 ## Your own works
 
@@ -252,6 +254,8 @@ attributions and the rate limits are in `EXTERNAL_SOURCES.md`.
   the catalogue work (201 created, 200 already there) and returns it like `GET /api/works/{id}/`.
   `media_type` only chooses between the types of the source (Open Library: `book` or `comic`).
   404 for an id the source does not know (or that has a wrong shape), 503 as above.
+  A user may add at most `EXTERNAL_IMPORT_DAILY_LIMIT` (200) **new** works in 24 hours; works already in
+  the catalogue do not count. Over the limit: 429 with `{"detail": "...", "code": "import_limit"}`.
 - `GET /api/works/{id}/external/` (public, 60/min): `{source, external_id, available, description,
   cover, source_url}` fetched live and cached for `EXTERNAL_LIVE_CACHE_SECONDS` (5 minutes). When the
   source is off or down, `available` is false and `cover` is the stored link. 404 for works without
@@ -260,7 +264,7 @@ attributions and the rate limits are in `EXTERNAL_SOURCES.md`.
 ## Tags and recommendations
 
 Library entries have `tags` (ids, only your own can be assigned) and read-only `tag_names`.
-Tag names are visible to anyone who can see the library.
+Tags are private: only you see them. In other users' libraries `tags` and `tag_names` are empty.
 
 Only catalogue works can be recommended, only to friends (see `SOCIAL_API.md`) and not to yourself. The same recommendation cannot
 be sent again while it is unread. It stays in the inbox until the recipient deletes it, or

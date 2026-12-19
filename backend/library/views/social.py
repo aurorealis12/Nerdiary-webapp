@@ -13,6 +13,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .. import social
+from ..limits import lock_users
 from ..models import Friendship, LibraryEntry, UserList, visible_to
 from ..serializers import (
     FeedItemSerializer,
@@ -74,11 +75,11 @@ class UserLibraryView(generics.ListAPIView):
         owner = get_object_or_404(
             get_user_model(), username=self.kwargs["username"], is_active=True
         )
-        # Entries on a hidden list are not shown to other people, and such a list
-        # cannot be used as a filter either.
+        # Entries on a hidden list are not shown to other people, and neither such a list
+        # nor the owner's tags can be used as a filter.
         queryset = visible_to(LibraryEntry.objects.filter(user=owner), self.request.user)
         return filter_entries(
-            queryset, self.request.query_params, public_lists_only=owner.id != self.request.user.id
+            queryset, self.request.query_params, for_others=owner.id != self.request.user.id
         )
 
 
@@ -201,6 +202,8 @@ class FriendshipView(APIView):
     def post(self, request, username):
         me, other = request.user, self.other_user(request, username)
         with transaction.atomic():
+            # Both friend counts and my pending requests are checked below.
+            lock_users(me, other)
             existing = social.between(me, other)
             if existing is not None:
                 relation = social.relation_of(me, existing)
@@ -245,6 +248,7 @@ def check_friend_limit(*users):
 
 
 def accept_request(friendship):
+    """Needs a transaction in which both users are already locked (lock_users)."""
     check_friend_limit(friendship.requester, friendship.addressee)
     friendship.status = Friendship.Status.ACCEPTED
     friendship.accepted_at = timezone.now()
@@ -268,6 +272,9 @@ class FriendRequestActionView(APIView):
             "requester": request.user, "addressee": other,
         }
         with transaction.atomic():
+            if self.friend_action == "accept":
+                # Before the request's row, in the same order as sending a request does.
+                lock_users(request.user, other)
             friendship = (
                 Friendship.objects.select_for_update()
                 .filter(status=Friendship.Status.PENDING, **sides)

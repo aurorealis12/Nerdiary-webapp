@@ -19,8 +19,8 @@ A user is `{"id", "username", "email", "country", "avatar", "date_joined"}`.
 
 `PATCH /api/auth/me/` changes the logged-in user's own profile. Send `FormData` when there is a
 photo, and do not set the `Content-Type` header yourself. The photo must be JPEG, PNG or WebP,
-up to 2 MB. It gets a random file name, and the old file is deleted when it is replaced or
-removed. The username and email cannot be changed here. Photos are public (other users see them
+up to 2 MB. It gets a random file name with the extension of its real format (a JPEG sent as
+`.png` is saved as `.jpg`), and the old file is deleted when it is replaced or removed. The username and email cannot be changed here. Photos are public (other users see them
 on the profile), so `avatar` is also in `GET /api/users/`.
 
 ## Changing the password and the username

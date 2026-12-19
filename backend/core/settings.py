@@ -239,4 +239,7 @@ EXTERNAL_GENRE_CACHE_SECONDS = config('EXTERNAL_GENRE_CACHE_SECONDS', default=24
 # How long a failed provider is left alone before it is asked again.
 EXTERNAL_FAILURE_CACHE_SECONDS = config('EXTERNAL_FAILURE_CACHE_SECONDS', default=60, cast=int)
 EXTERNAL_HTTP_TIMEOUT = config('EXTERNAL_HTTP_TIMEOUT', default=5, cast=int)
+# New works one user may add to the catalogue from the sources in 24 hours (the database has
+# a size limit). Works already in the catalogue do not count. 0 turns the limit off.
+EXTERNAL_IMPORT_DAILY_LIMIT = config('EXTERNAL_IMPORT_DAILY_LIMIT', default=200, cast=int)
 EXTERNAL_MAX_RESPONSE_BYTES = 2 * 1024 * 1024

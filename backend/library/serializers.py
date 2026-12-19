@@ -5,6 +5,8 @@ from django.db import IntegrityError, transaction
 from django.db.models import Count
 from rest_framework import serializers
 
+from core.uploads import name_by_format
+
 from . import social
 from .models import (
     Collection,
@@ -26,6 +28,14 @@ from .models import (
 MAX_COVER_SIZE = 5 * 1024 * 1024
 MAX_OWN_WORKS = 200
 MAX_CREATORS = 5
+
+
+def check_own_work_limit(user):
+    # Checked again under a lock when saving (WorkViewSet.perform_create, limits.py).
+    if Work.objects.filter(created_by=user).count() >= MAX_OWN_WORKS:
+        raise serializers.ValidationError(
+            {"non_field_errors": [f"Możesz dodać maksymalnie {MAX_OWN_WORKS} własnych dzieł."]}
+        )
 
 # The role given to the creators named by the person who adds a work.
 CREATOR_ROLE_BY_TYPE = {
@@ -160,6 +170,8 @@ class WorkSerializer(CoverLinkMixin, serializers.ModelSerializer):
     def validate_cover(self, value):
         if value and value.size > MAX_COVER_SIZE:
             raise serializers.ValidationError("Okładka nie może być większa niż 5 MB.")
+        if value:
+            name_by_format(value)  # the extension comes from the format, not from the file's name
         return value
 
     def validate_creators(self, value):
@@ -173,10 +185,7 @@ class WorkSerializer(CoverLinkMixin, serializers.ModelSerializer):
     def validate(self, attrs):
         request = self.context.get("request")
         if self.instance is None and request and request.user.is_authenticated:
-            if Work.objects.filter(created_by=request.user).count() >= MAX_OWN_WORKS:
-                raise serializers.ValidationError(
-                    f"Możesz dodać maksymalnie {MAX_OWN_WORKS} własnych dzieł."
-                )
+            check_own_work_limit(request.user)
         return attrs
 
     def _set_creators(self, work, names):
@@ -201,6 +210,7 @@ class WorkSerializer(CoverLinkMixin, serializers.ModelSerializer):
 
     def update(self, instance, validated_data):
         creators = validated_data.pop("creators", None)
+        old_cover = instance.cover.name if instance.cover else ""
         with transaction.atomic():
             work = super().update(instance, validated_data)
             if creators is not None:
@@ -208,6 +218,9 @@ class WorkSerializer(CoverLinkMixin, serializers.ModelSerializer):
             elif "media_type" in validated_data:
                 # A book that became a movie: its creator is now a director.
                 work.credits.update(role=CREATOR_ROLE_BY_TYPE[work.media_type])
+        if old_cover and old_cover != (work.cover.name if work.cover else ""):
+            # The replaced or removed file would otherwise stay on disk, still served at its address.
+            work.cover.storage.delete(old_cover)
         return work
 
 
@@ -320,6 +333,15 @@ class OwnTagField(serializers.PrimaryKeyRelatedField):
 MAX_LISTS_PER_USER = 50
 
 
+def over_list_limit(user):
+    # Checked again under a lock when saving (UserListViewSet.perform_create, limits.py).
+    return UserList.objects.filter(owner=user).count() >= MAX_LISTS_PER_USER
+
+
+def list_limit_message():
+    return f"Możesz mieć najwyżej {MAX_LISTS_PER_USER} list."
+
+
 class UserListSerializer(UniqueNameMixin, serializers.ModelSerializer):
     duplicate_name_message = "Masz już listę o tej nazwie."
     entry_count = serializers.SerializerMethodField()
@@ -341,8 +363,8 @@ class UserListSerializer(UniqueNameMixin, serializers.ModelSerializer):
             lists = lists.exclude(pk=self.instance.pk)
         if lists.exists():
             raise serializers.ValidationError(self.duplicate_name_message)
-        if not self.instance and UserList.objects.filter(owner=user).count() >= MAX_LISTS_PER_USER:
-            raise serializers.ValidationError(f"Możesz mieć najwyżej {MAX_LISTS_PER_USER} list.")
+        if not self.instance and over_list_limit(user):
+            raise serializers.ValidationError(list_limit_message())
         return value
 
 
@@ -374,10 +396,13 @@ class LibraryEntrySerializer(serializers.ModelSerializer):
         data = super().to_representation(instance)
         request = self.context.get("request")
         if request is None or request.user.id != instance.user_id:
-            # Other people see only the public lists. Without a request we assume the safe case.
+            # Other people see only the public lists and never the tags, which are private.
+            # Without a request we assume the safe case.
             visible = [item for item in instance.lists.all() if item.is_public]
             data["lists"] = [item.id for item in visible]
             data["list_names"] = [item.name for item in visible]
+            data["tags"] = []
+            data["tag_names"] = []
         return data
 
     def validate_work(self, work):

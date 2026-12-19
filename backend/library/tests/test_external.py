@@ -3,15 +3,17 @@ and the HTTP helper itself is tested with a mocked opener."""
 
 import io
 import urllib.error
-from datetime import date
+from datetime import date, timedelta
 from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import SimpleTestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework.test import APITestCase
 
+from .. import external
 from ..models import BookDetails, Credit, Genre, MusicDetails, Person, Work
 from ..providers import NotFound, ProviderError, http
 from ..providers.igdb import TOKEN_CACHE_KEY, IGDBProvider, apicalypse_text
@@ -273,6 +275,72 @@ class TMDBTests(ExternalTestCase):
     def test_import_needs_login(self):
         self.client.force_authenticate(None)
         self.assertEqual(self.import_work("tmdb", "movie:1").status_code, 403)
+
+    def imported(self, user, hours_ago, n=1):
+        for i in range(n):
+            Work.objects.create(
+                title=f"Imported {hours_ago} {i}", media_type="movie", external_source="tmdb",
+                external_id=f"movie:{900000 + hours_ago * 100 + i}", imported_by=user,
+                imported_at=timezone.now() - timedelta(hours=hours_ago),
+            )
+
+    def test_import_records_who_added_the_work_but_does_not_show_it(self):
+        fake_http(self, [("/movie/438631", TMDB_MOVIE)])
+        response = self.import_work("tmdb", "movie:438631")
+        work = Work.objects.get(pk=response.data["id"])
+        self.assertEqual(work.imported_by, self.alice)
+        self.assertIsNotNone(work.imported_at)
+        self.assertNotIn("imported_by", response.data)
+        self.assertNotIn("alice", response.content.decode())
+
+    @override_settings(EXTERNAL_IMPORT_DAILY_LIMIT=2)
+    def test_daily_import_limit_counts_new_works_of_the_last_24_hours(self):
+        fake = fake_http(self, [("/movie/438631", TMDB_MOVIE)])
+        self.imported(self.alice, hours_ago=1, n=2)
+        response = self.import_work("tmdb", "movie:438631")
+        self.assertEqual(response.status_code, 429)
+        self.assertEqual(response.data["code"], "import_limit")
+        self.assertIn("2 nowych dzieł", response.data["detail"])
+        self.assertEqual(fake.calls, [])  # the source is not asked
+        self.assertFalse(Work.objects.filter(external_id="movie:438631").exists())
+
+        # Works already in the catalogue do not count and can still be added.
+        existing = Work.objects.filter(imported_by=self.alice).first()
+        again = self.import_work("tmdb", existing.external_id)
+        self.assertEqual((again.status_code, again.data["id"]), (200, existing.id))
+
+        # Another user has a limit of their own.
+        bob = User.objects.create_user("bob", "bob@example.com", "x")
+        self.client.force_authenticate(bob)
+        self.assertEqual(self.import_work("tmdb", "movie:438631").status_code, 201)
+
+    @override_settings(EXTERNAL_IMPORT_DAILY_LIMIT=2)
+    def test_imports_older_than_a_day_do_not_count(self):
+        fake_http(self, [("/movie/438631", TMDB_MOVIE)])
+        self.imported(self.alice, hours_ago=25, n=2)
+        self.imported(self.alice, hours_ago=2)
+        self.assertEqual(self.import_work("tmdb", "movie:438631").status_code, 201)
+
+    @override_settings(EXTERNAL_IMPORT_DAILY_LIMIT=0)
+    def test_limit_zero_turns_it_off(self):
+        fake_http(self, [("/movie/438631", TMDB_MOVIE)])
+        self.imported(self.alice, hours_ago=1, n=3)
+        self.assertEqual(self.import_work("tmdb", "movie:438631").status_code, 201)
+
+    @override_settings(EXTERNAL_IMPORT_DAILY_LIMIT=1)
+    def test_limit_is_checked_again_when_saving(self):
+        # Another request saved a work while this one was asking the source.
+        fake_http(self, [("/movie/438631", TMDB_MOVIE)])
+        real_fetch = external.fetch
+
+        def fetch_while_another_import_lands(*args):
+            self.imported(self.alice, hours_ago=0)
+            return real_fetch(*args)
+
+        with mock.patch.object(external, "fetch", fetch_while_another_import_lands):
+            response = self.import_work("tmdb", "movie:438631")
+        self.assertEqual(response.status_code, 429)
+        self.assertFalse(Work.objects.filter(external_id="movie:438631").exists())
 
     def test_series_creators_and_english_overview_fallback(self):
         series = {
